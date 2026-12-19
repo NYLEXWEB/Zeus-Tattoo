@@ -5,14 +5,25 @@ import Lenis from "lenis";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
+export interface HeroVideoState {
+  status: "loading" | "ready" | "fallback";
+  isMobile: boolean;
+  url?: string;
+  isBlob?: boolean;
+}
+
 declare global {
   interface Window {
     __lenis?: Lenis;
+    __heroVideoBlobUrl?: string;
+    __heroVideoState?: HeroVideoState;
   }
 }
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
+  // Prevent mobile browser URL bar show/hide from recalculating ScrollTrigger mid-scroll
+  ScrollTrigger.config({ ignoreMobileResize: true });
 }
 
 export default function SmoothScroll({ children }: { children?: React.ReactNode }) {
@@ -24,15 +35,15 @@ export default function SmoothScroll({ children }: { children?: React.ReactNode 
       orientation: "vertical",
       gestureOrientation: "vertical",
       smoothWheel: true,
-      wheelMultiplier: 1.05,
-      syncTouch: false, // Ensures native 120Hz hardware momentum scrolling on mobile with zero lag
+      wheelMultiplier: 1.0,
+      syncTouch: false, // Native 120Hz momentum scrolling on mobile with zero touch latency
       touchMultiplier: 1.0,
       autoRaf: false, // Unified with GSAP ticker loop
     });
 
     window.__lenis = lenis;
 
-    // Synchronize ScrollTrigger with Lenis scroll updates
+    // Single synchronized ScrollTrigger update from Lenis (no duplicate scroll listener)
     lenis.on("scroll", ScrollTrigger.update);
 
     // High precision unified ticker loop
@@ -41,17 +52,23 @@ export default function SmoothScroll({ children }: { children?: React.ReactNode 
     };
 
     gsap.ticker.add(updateTicker);
-    // lagSmoothing(500, 33) cushions frame drops so scrolling never stutters or jumps
-    gsap.ticker.lagSmoothing(500, 33);
+    // Keep Lenis & GSAP frame timing strictly synchronized without frame-jump clamping
+    gsap.ticker.lagSmoothing(0);
 
-    // Refresh on resize
-    let resizeTimer: NodeJS.Timeout;
+    // Refresh only on meaningful resize (ignore mobile address-bar vertical jitter)
+    let lastWidth = window.innerWidth;
+    let resizeTimer: ReturnType<typeof setTimeout>;
     const handleResize = () => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
-        lenis.resize();
-        ScrollTrigger.refresh();
-      }, 120);
+        const currentWidth = window.innerWidth;
+        const isTouchMobile = currentWidth <= 768;
+        if (!isTouchMobile || currentWidth !== lastWidth) {
+          lastWidth = currentWidth;
+          lenis.resize();
+          ScrollTrigger.refresh();
+        }
+      }, 150);
     };
 
     window.addEventListener("resize", handleResize, { passive: true });

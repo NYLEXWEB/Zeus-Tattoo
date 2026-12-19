@@ -43,43 +43,55 @@ const HERO_SLIDES: SingleWordSlide[] = [
   },
 ];
 
+// Video files are 30fps All-Intra H.264 (every frame is a keyframe, 270 frames / 9s)
+const VIDEO_FPS = 30;
+const VIDEO_FINISH_PROGRESS = 0.88;
+
+const getVideoUrls = (mobile: boolean) => ({
+  src: mobile
+    ? "/scrolling-video/mobile/hero-mobile-portrait.mp4"
+    : "/scrolling-video/desktop/hero-desktop.mp4",
+  poster: mobile
+    ? "/scrolling-video/mobile/poster-portrait.webp"
+    : "/scrolling-video/desktop/poster.webp",
+});
+
 export default function Hero({ onOpenBooking }: HeroProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
+  // Always start SSR-consistent to avoid React hydration mismatch & premature desktop download on mobile
   const [isMobile, setIsMobile] = useState<boolean>(false);
+  const [posterUrl, setPosterUrl] = useState<string>("/scrolling-video/desktop/poster.webp");
   const [videoLoaded, setVideoLoaded] = useState<boolean>(false);
 
-  // Progressive scroll animation references (Zero layout thrashing)
+  // Animation state refs (zero React re-renders during scroll)
+  const isMobileRef = useRef<boolean>(false);
   const targetProgressRef = useRef<number>(0);
   const smoothProgressRef = useRef<number>(0);
   const isSeekingRef = useRef<boolean>(false);
   const pendingTimeRef = useRef<number | null>(null);
+  const lastRequestedFrameRef = useRef<number>(-1);
   const rafIdRef = useRef<number | null>(null);
+  const activeInViewRef = useRef<boolean>(true);
+  const hasAssignedSrcRef = useRef<boolean>(false);
+  const hasPrimedFrameRef = useRef<boolean>(false);
+  const seekWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Direct element references for 60-120 FPS hardware-accelerated transforms
+  // Cached DOM element refs for direct compositor updates
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
   const scrollIndicatorRef = useRef<HTMLDivElement>(null);
   const curtainLeftRef = useRef<HTMLDivElement>(null);
   const curtainRightRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const checkMobile = () => {
-      const mobile = window.innerWidth <= 768;
-      setIsMobile((prev) => {
-        if (prev !== mobile && videoRef.current) {
-          // Re-arm video when switching view modes
-          setTimeout(() => {
-            videoRef.current?.load();
-          }, 50);
-        }
-        return mobile;
-      });
-    };
-    checkMobile();
-    window.addEventListener("resize", checkMobile, { passive: true });
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
+  // Cached last-written states to skip redundant style writes
+  const lastSlideHiddenRef = useRef<boolean[]>([false, true, true]);
+  const lastCurtainHiddenRef = useRef<boolean>(false);
+  const lastPillHiddenRef = useRef<boolean>(false);
+
+  // Core video seeker: exact frame-aware seeking with zero duplicate decoder work
+  const performSeekRef = useRef<(targetTime: number, force?: boolean) => void>(() => {});
+  const wakeLoopRef = useRef<() => void>(() => {});
 
   const handleScrollTo = useCallback(
     (e: React.MouseEvent, targetId: string, isBooking?: boolean) => {
@@ -98,81 +110,142 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
         });
       } else {
-        const top =
-          targetEl.getBoundingClientRect().top + window.scrollY - 80;
+        const top = targetEl.getBoundingClientRect().top + window.scrollY - 80;
         window.scrollTo({ top, behavior: "smooth" });
       }
     },
     [onOpenBooking]
   );
 
-  // High-Precision Zero-Lag Video Scrubbing & Single-Word Transitions
+  // 1. Detect device & attach single video source from Loader (ZERO double download, ZERO mid-scroll swap)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const mobile = window.innerWidth <= 768;
+    isMobileRef.current = mobile;
+    setIsMobile(mobile);
+    setPosterUrl(getVideoUrls(mobile).poster);
+
+    const assignSourceOnce = (url: string) => {
+      if (hasAssignedSrcRef.current || !url) return;
+      hasAssignedSrcRef.current = true;
+      hasPrimedFrameRef.current = false;
+      lastRequestedFrameRef.current = -1;
+      video.src = url;
+      video.load();
+    };
+
+    const handleVideoReadyEvent = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.url) {
+        assignSourceOnce(detail.url);
+      }
+    };
+
+    window.addEventListener("zeus:video-ready", handleVideoReadyEvent);
+
+    // Check if Loader already finished or cached blob before Hero mounted
+    const state = window.__heroVideoState;
+    if (window.__heroVideoBlobUrl) {
+      assignSourceOnce(window.__heroVideoBlobUrl);
+    } else if (state && (state.status === "ready" || state.status === "fallback") && state.url) {
+      assignSourceOnce(state.url);
+    }
+
+    // Fallback in case Loader isn't mounted on a page
+    const fallbackTimer = setTimeout(() => {
+      if (!hasAssignedSrcRef.current && !window.__heroVideoState) {
+        assignSourceOnce(getVideoUrls(mobile).src);
+      }
+    }, 300);
+
+    // Update layout mode on breakpoint cross (do not hot-swap an already loaded RAM blob)
+    const handleResize = () => {
+      const nextMobile = window.innerWidth <= 768;
+      if (nextMobile !== isMobileRef.current) {
+        isMobileRef.current = nextMobile;
+        setIsMobile(nextMobile);
+        setPosterUrl(getVideoUrls(nextMobile).poster);
+        ScrollTrigger.refresh();
+      }
+    };
+    window.addEventListener("resize", handleResize, { passive: true });
+
+    return () => {
+      clearTimeout(fallbackTimer);
+      window.removeEventListener("zeus:video-ready", handleVideoReadyEvent);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, []);
+
+  // 2. Single persistent ScrollTrigger + Demand-Driven 60-120fps Animation Loop + Video Decoder Sync
   useEffect(() => {
     const track = trackRef.current;
     const video = videoRef.current;
     if (!track || !video) return;
 
-    let activeInView = true;
+    const getDuration = () =>
+      video.duration && Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration
+        : 9.0;
 
-    const viewObserver = new IntersectionObserver(
-      ([entry]) => {
-        activeInView = entry.isIntersecting;
-        if (activeInView && !rafIdRef.current) {
-          rafIdRef.current = requestAnimationFrame(updateLoop);
-        }
-      },
-      { rootMargin: "120px" }
-    );
-    viewObserver.observe(track);
+    const performSeek = (targetTime: number, force = false) => {
+      if (!video || !hasAssignedSrcRef.current) return;
 
-    const trigger = ScrollTrigger.create({
-      trigger: track,
-      start: "top top",
-      end: "bottom bottom",
-      scrub: 0,
-      onUpdate: (self) => {
-        targetProgressRef.current = self.progress;
-      },
-    });
+      const duration = getDuration();
+      const clampedTime = Math.max(0.001, Math.min(duration - 0.034, targetTime));
 
-    let seekWatchdog: any = null;
-
-    const performSeek = (targetTime: number) => {
-      if (!video || video.readyState < 1) return;
-
-      if (isSeekingRef.current) {
-        pendingTimeRef.current = targetTime;
+      if (video.readyState < 1) {
+        pendingTimeRef.current = clampedTime;
         return;
       }
 
-      // Responsive seek delta threshold to maximize battery and prevent mobile GPU stalls
-      const minDiff = isMobile ? 0.02 : 0.012;
-      const diff = Math.abs(video.currentTime - targetTime);
+      const targetFrame = Math.round(clampedTime * VIDEO_FPS);
+      const isEdge = clampedTime <= 0.02 || clampedTime >= duration - 0.04;
 
-      if (diff > minDiff) {
-        isSeekingRef.current = true;
-        clearTimeout(seekWatchdog);
-        // Fail-safe watchdog: resets seeking flag after 55ms to guarantee video NEVER gets stuck
-        seekWatchdog = setTimeout(() => {
-          isSeekingRef.current = false;
-          if (pendingTimeRef.current !== null) {
-            const next = pendingTimeRef.current;
-            pendingTimeRef.current = null;
-            performSeek(next);
-          }
-        }, 55);
+      // Skip redundant seeks targeting the exact same 30fps frame
+      if (!force && !isEdge && targetFrame === lastRequestedFrameRef.current) {
+        return;
+      }
 
-        try {
-          video.currentTime = targetTime;
-        } catch {
-          clearTimeout(seekWatchdog);
-          isSeekingRef.current = false;
+      const diff = Math.abs(video.currentTime - clampedTime);
+      if (!force && diff < (isMobileRef.current ? 0.024 : 0.016)) {
+        return;
+      }
+
+      if (isSeekingRef.current) {
+        pendingTimeRef.current = clampedTime;
+        return;
+      }
+
+      isSeekingRef.current = true;
+      lastRequestedFrameRef.current = targetFrame;
+
+      if (seekWatchdogRef.current) clearTimeout(seekWatchdogRef.current);
+      // Failsafe: never allow seeking flag to stay stuck if a browser drops a seeked event
+      seekWatchdogRef.current = setTimeout(() => {
+        isSeekingRef.current = false;
+        if (pendingTimeRef.current !== null) {
+          const next = pendingTimeRef.current;
+          pendingTimeRef.current = null;
+          performSeek(next, true);
         }
+      }, 180);
+
+      try {
+        // Direct currentTime on All-Intra H.264 is exact and glitch-free across Chrome, Safari, Edge & Firefox
+        video.currentTime = clampedTime;
+      } catch {
+        if (seekWatchdogRef.current) clearTimeout(seekWatchdogRef.current);
+        isSeekingRef.current = false;
       }
     };
 
+    performSeekRef.current = performSeek;
+
     const handleSeeked = () => {
-      clearTimeout(seekWatchdog);
+      if (seekWatchdogRef.current) clearTimeout(seekWatchdogRef.current);
       isSeekingRef.current = false;
       if (pendingTimeRef.current !== null) {
         const nextTime = pendingTimeRef.current;
@@ -181,113 +254,194 @@ export default function Hero({ onOpenBooking }: HeroProps) {
       }
     };
 
-    video.addEventListener("seeked", handleSeeked);
-
-    if (video.readyState >= 1) {
+    // Prime frame ONCE on loadeddata (NEVER on canplay, which fires on every seek!)
+    const handleLoadedData = () => {
       setVideoLoaded(true);
-    }
-
-    const updateLoop = () => {
-      if (!activeInView) {
-        rafIdRef.current = null;
-        return;
+      if (!hasPrimedFrameRef.current) {
+        hasPrimedFrameRef.current = true;
+        const duration = getDuration();
+        const videoProgress = Math.min(1, smoothProgressRef.current / VIDEO_FINISH_PROGRESS);
+        const initialTime =
+          pendingTimeRef.current !== null
+            ? pendingTimeRef.current
+            : Math.max(0.001, Math.min(duration - 0.034, videoProgress * duration));
+        pendingTimeRef.current = null;
+        performSeek(initialTime, true);
       }
+    };
 
-      const target = targetProgressRef.current;
-      const current = smoothProgressRef.current;
+    video.addEventListener("seeked", handleSeeked);
+    video.addEventListener("loadeddata", handleLoadedData);
 
-      // Smooth progress lerp: slightly faster response on mobile touch
-      const lerpFactor = isMobile ? 0.18 : 0.16;
-      const smooth = current + (target - current) * lerpFactor;
-      smoothProgressRef.current = smooth;
-
-      // 1. Video scrubbing: High-precision native frames
-      const duration =
-        video.duration && !isNaN(video.duration) && video.duration > 0
-          ? video.duration
-          : 9.0;
-
-      const targetTime = Math.max(
-        0.01,
-        Math.min(duration - 0.03, smooth * duration)
-      );
-      performSeek(targetTime);
+    // Apply all hero visuals for a given normalized progress [0..1]
+    const applyVisuals = (smooth: number, forceSeek = false) => {
+      // 1. Video scrub (completes 100% of video by progress = 0.88, holds last frame to 1.00)
+      const duration = getDuration();
+      const videoProgress = Math.min(1.0, Math.max(0, smooth / VIDEO_FINISH_PROGRESS));
+      const targetTime = Math.max(0.001, Math.min(duration - 0.034, videoProgress * duration));
+      performSeek(targetTime, forceSeek);
 
       // 2. Single-Word Slide Transitions
-      HERO_SLIDES.forEach((_, idx) => {
+      for (let idx = 0; idx < HERO_SLIDES.length; idx++) {
         const el = slideRefs.current[idx];
-        if (!el) return;
+        if (!el) continue;
 
         const m = computeSlideMetrics(smooth, idx);
 
         if (m.opacity <= 0.001) {
-          el.style.opacity = "0";
-          el.style.pointerEvents = "none";
-          el.style.visibility = "hidden";
+          if (!lastSlideHiddenRef.current[idx]) {
+            el.style.opacity = "0";
+            el.style.pointerEvents = "none";
+            el.style.visibility = "hidden";
+            lastSlideHiddenRef.current[idx] = true;
+          }
         } else {
-          el.style.visibility = "visible";
+          if (lastSlideHiddenRef.current[idx]) {
+            el.style.visibility = "visible";
+            lastSlideHiddenRef.current[idx] = false;
+          }
           el.style.opacity = m.opacity.toFixed(3);
           el.style.transform = `translate3d(0, ${m.translateY.toFixed(1)}px, 0) scale(${m.scale.toFixed(3)})`;
           el.style.pointerEvents = m.opacity > 0.4 ? "auto" : "none";
         }
-      });
-
-      // 3. Scroll Pill Fade Out on Initial Scroll
-      if (scrollIndicatorRef.current) {
-        const pillOpacity = Math.max(0, Math.min(1, 1 - smooth / 0.07));
-        scrollIndicatorRef.current.style.opacity = pillOpacity.toFixed(2);
-        scrollIndicatorRef.current.style.pointerEvents =
-          pillOpacity < 0.1 ? "none" : "auto";
-        scrollIndicatorRef.current.style.transform = `translateX(-50%) translate3d(0, ${(
-          (1 - pillOpacity) *
-          12
-        ).toFixed(1)}px, 0)`;
       }
 
-      // 4. Center-Split Shutter Reveal (0.00 -> 0.18) - Clean, Solid, Zero Center Line
+      // 3. Scroll Pill Fade Out (0.00 -> 0.08)
+      const pillEl = scrollIndicatorRef.current;
+      if (pillEl) {
+        const pillOpacity = Math.max(0, Math.min(1, 1 - smooth / 0.08));
+        if (pillOpacity <= 0.001) {
+          if (!lastPillHiddenRef.current) {
+            pillEl.style.opacity = "0";
+            pillEl.style.visibility = "hidden";
+            lastPillHiddenRef.current = true;
+          }
+        } else {
+          if (lastPillHiddenRef.current) {
+            pillEl.style.visibility = "visible";
+            lastPillHiddenRef.current = false;
+          }
+          pillEl.style.opacity = pillOpacity.toFixed(3);
+          pillEl.style.transform = `translate3d(-50%, ${((1 - pillOpacity) * 12).toFixed(1)}px, 0)`;
+        }
+      }
+
+      // 4. Center-Split Shutter Reveal (0.00 -> 0.16) - Clean Solid #0d111b, Zero Center Line
       const curtainLeft = curtainLeftRef.current;
       const curtainRight = curtainRightRef.current;
       if (curtainLeft && curtainRight) {
-        const revealEnd = 0.18;
+        const revealEnd = 0.16;
         const p = Math.max(0, Math.min(1, smooth / revealEnd));
         if (p >= 1) {
-          curtainLeft.style.transform = "translate3d(-100%, 0, 0)";
-          curtainRight.style.transform = "translate3d(100%, 0, 0)";
-          curtainLeft.style.visibility = "hidden";
-          curtainRight.style.visibility = "hidden";
+          if (!lastCurtainHiddenRef.current) {
+            curtainLeft.style.transform = "translate3d(-100%, 0, 0)";
+            curtainRight.style.transform = "translate3d(100%, 0, 0)";
+            curtainLeft.style.visibility = "hidden";
+            curtainRight.style.visibility = "hidden";
+            lastCurtainHiddenRef.current = true;
+          }
         } else {
-          // Luxury cubic ease-out for an ultra-smooth cinema curtain reveal
+          if (lastCurtainHiddenRef.current) {
+            curtainLeft.style.visibility = "visible";
+            curtainRight.style.visibility = "visible";
+            lastCurtainHiddenRef.current = false;
+          }
           const ease = 1 - Math.pow(1 - p, 3);
           const offsetPercent = ease * 100;
-          curtainLeft.style.visibility = "visible";
-          curtainRight.style.visibility = "visible";
           curtainLeft.style.transform = `translate3d(${(-offsetPercent).toFixed(2)}%, 0, 0)`;
           curtainRight.style.transform = `translate3d(${offsetPercent.toFixed(2)}%, 0, 0)`;
         }
       }
+    };
+
+    // Demand-driven RAF loop: runs smoothly during scroll inertia, pauses completely when settled (0% idle CPU/GPU)
+    let lastTickTime = performance.now();
+
+    const updateLoop = (now: number) => {
+      rafIdRef.current = null;
+
+      if (!activeInViewRef.current) {
+        return;
+      }
+
+      // Frame-rate independent exponential smoothing (feels identical on 60Hz, 90Hz, and 120Hz displays)
+      const dt = Math.min((now - lastTickTime) / 1000, 0.05);
+      lastTickTime = now;
+
+      const target = targetProgressRef.current;
+      const current = smoothProgressRef.current;
+      const diff = target - current;
+
+      // Higher stiffness on mobile so touch swipe tracks fingers closely without rubber-banding
+      const lambda = isMobileRef.current ? 18 : 14;
+      const alpha = 1 - Math.exp(-lambda * dt);
+
+      if (Math.abs(diff) < 0.0004) {
+        smoothProgressRef.current = target;
+        applyVisuals(target, target === 0 || target === 1);
+        return; // Settled — stop RAF until next scroll!
+      }
+
+      const next = current + diff * alpha;
+      smoothProgressRef.current = next;
+      applyVisuals(next);
 
       rafIdRef.current = requestAnimationFrame(updateLoop);
     };
 
-    rafIdRef.current = requestAnimationFrame(updateLoop);
+    const wakeLoop = () => {
+      if (activeInViewRef.current && rafIdRef.current === null) {
+        lastTickTime = performance.now();
+        rafIdRef.current = requestAnimationFrame(updateLoop);
+      }
+    };
+    wakeLoopRef.current = wakeLoop;
+
+    // Initial sync
+    applyVisuals(smoothProgressRef.current);
+
+    const viewObserver = new IntersectionObserver(
+      ([entry]) => {
+        activeInViewRef.current = entry.isIntersecting;
+        if (entry.isIntersecting) {
+          wakeLoop();
+        }
+      },
+      { rootMargin: "250px" }
+    );
+    viewObserver.observe(track);
+
+    const trigger = ScrollTrigger.create({
+      trigger: track,
+      start: "top top",
+      end: "bottom bottom",
+      onUpdate: (self) => {
+        targetProgressRef.current = self.progress;
+        wakeLoop();
+      },
+      onRefresh: (self) => {
+        targetProgressRef.current = self.progress;
+        smoothProgressRef.current = self.progress;
+        applyVisuals(self.progress, true);
+      },
+    });
+
+    // If video already had frame data before effect attached
+    if (video.readyState >= 2) {
+      handleLoadedData();
+    }
 
     return () => {
       viewObserver.disconnect();
       trigger.kill();
-      clearTimeout(seekWatchdog);
+      if (seekWatchdogRef.current) clearTimeout(seekWatchdogRef.current);
       video.removeEventListener("seeked", handleSeeked);
-      if (rafIdRef.current) {
+      video.removeEventListener("loadeddata", handleLoadedData);
+      if (rafIdRef.current !== null) {
         cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
     };
-  }, [isMobile]);
-
-  const handleVideoLoadedData = useCallback(() => {
-    setVideoLoaded(true);
-    if (videoRef.current) {
-      videoRef.current.currentTime = 0.01;
-    }
   }, []);
 
   return (
@@ -300,42 +454,36 @@ export default function Hero({ onOpenBooking }: HeroProps) {
       ref={trackRef}
     >
       <div className="hero-sticky-viewport">
-        {/* Crystal-Clear 4K Native Video Presentation */}
+        {/* Crystal-Clear Native All-Intra Video Presentation */}
         <div className="hero-video-wrapper">
           <video
             ref={videoRef}
             playsInline
             muted
+            autoPlay={false}
             preload="auto"
             disablePictureInPicture
             disableRemotePlayback
-            onLoadedData={handleVideoLoadedData}
-            poster={
-              isMobile
-                ? "/scrolling-video/mobile/poster-portrait.webp"
-                : "/scrolling-video/desktop/poster.webp"
-            }
+            // @ts-ignore
+            webkit-playsinline="true"
+            x5-playsinline="true"
+            poster={posterUrl}
             className={`hero-video ${videoLoaded ? "loaded" : ""}`}
-            src={
-              isMobile
-                ? "/scrolling-video/mobile/hero-mobile-portrait.mp4"
-                : "/scrolling-video/desktop/hero-desktop.mp4"
-            }
           />
         </div>
 
-        {/* Luxury Matte Obsidian Center-Split Reveal Shutters (Solid, Zero Center Line) */}
+        {/* Luxury Center-Split Reveal Shutters (Solid #0d111b, Zero Center Line) */}
         <div className="hero-curtain-container" aria-hidden="true">
           <div className="hero-curtain-leaf leaf-left" ref={curtainLeftRef} />
           <div className="hero-curtain-leaf leaf-right" ref={curtainRightRef} />
         </div>
 
-        {/* Sophisticated Cinema Lighting Scrims */}
+        {/* Cinema Atmospheric Scrims blending seamlessly into #0d111b */}
         <div className="hero-cinema-aura" />
         <div className="hero-top-scrim" />
         <div className="hero-bottom-scrim" />
 
-        {/* Minimal Single-Word Typography & Radiant Gold Button Stage */}
+        {/* Minimal Single-Word Typography & Gold Button Stage */}
         <div className="hero-content-stage">
           {HERO_SLIDES.map((slide, idx) => (
             <div
@@ -358,7 +506,7 @@ export default function Hero({ onOpenBooking }: HeroProps) {
                 {slide.word}
               </h1>
 
-              {/* Luminous Gold Luxury Button */}
+              {/* Solid Gold Luxury Button */}
               <div className="hero-button-wrap">
                 <a
                   href={slide.buttonTarget}
@@ -367,7 +515,6 @@ export default function Hero({ onOpenBooking }: HeroProps) {
                   }
                   className="btn-luxury-gold font-serif"
                 >
-                  <span className="btn-shine-sweep" />
                   <span className="btn-label-text">{slide.buttonLabel}</span>
                   <span className="btn-arrow">→</span>
                 </a>
@@ -376,6 +523,17 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           ))}
         </div>
 
+        {/* Refined Minimal Scroll Down Pill */}
+        <div
+          ref={scrollIndicatorRef}
+          className="scroll-indicator-container"
+          aria-hidden="true"
+        >
+          <div className="scroll-pill">
+            <span className="scroll-pill-text font-serif">Scroll to explore</span>
+            <span className="scroll-chevron">↓</span>
+          </div>
+        </div>
       </div>
 
       <style>{`
@@ -387,12 +545,13 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           overflow-x: clip;
         }
 
+        /* Ample scroll runway: 400vh on desktop, 320vh on mobile ensures 100% of video plays comfortably */
         .desktop-scroll-mode {
-          height: 300vh;
+          height: 400vh;
         }
 
         .mobile-scroll-mode {
-          height: 220vh;
+          height: 320vh;
         }
 
         .hero-sticky-viewport {
@@ -401,8 +560,7 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           left: 0;
           width: 100%;
           height: 100vh;
-          height: 100dvh;
-          min-height: 100dvh;
+          height: 100lvh;
           overflow: hidden;
           display: flex;
           align-items: center;
@@ -410,11 +568,10 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           background-color: #0d111b;
           z-index: 2;
           box-sizing: border-box;
-          padding-top: env(safe-area-inset-top, 0px);
-          padding-bottom: env(safe-area-inset-bottom, 0px);
+          contain: layout paint style;
         }
 
-        /* 4K Crystal-Clear Video Wrapper with Cinema Contrast Calibration */
+        /* Full-bleed Video Wrapper (Zero live CSS filter for max GPU decode speed) */
         .hero-video-wrapper {
           position: absolute;
           inset: 0;
@@ -425,7 +582,7 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           background-color: #0d111b;
         }
 
-        /* Luxury Matte Obsidian Center-Split Reveal Shutters (Solid, Zero Center Line) */
+        /* Luxury Center-Split Reveal Shutters (Solid #0d111b, Zero Center Line) */
         .hero-curtain-container {
           position: absolute;
           inset: 0;
@@ -440,10 +597,12 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           position: absolute;
           top: 0;
           bottom: 0;
-          width: 50.2%;
+          width: 50.25%;
           height: 100%;
           background: #0d111b;
           will-change: transform;
+          transform: translate3d(0, 0, 0);
+          backface-visibility: hidden;
           box-shadow: none !important;
           border: none !important;
         }
@@ -463,22 +622,18 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           object-position: center;
           display: block;
           opacity: 1;
-          filter: contrast(1.1) saturate(1.14) brightness(0.92);
-          image-rendering: -webkit-optimize-contrast;
-          image-rendering: crisp-edges;
           transform: translate3d(0, 0, 0);
           -webkit-transform: translate3d(0, 0, 0);
           backface-visibility: hidden;
-          will-change: transform;
         }
 
-        /* Cinema Atmospheric Depth: Soft center spotlight & edge calibration */
+        /* Cinema Atmospheric Depth overlay (replaces expensive live CSS filter on video) */
         .hero-cinema-aura {
           position: absolute;
           inset: 0;
           z-index: 2;
           pointer-events: none;
-          background: rgba(13, 17, 27, 0.35);
+          background: rgba(13, 17, 27, 0.36);
         }
 
         .hero-top-scrim {
@@ -491,7 +646,7 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           pointer-events: none;
           background: linear-gradient(
             to bottom,
-            rgba(13, 17, 27, 0.8) 0%,
+            rgba(13, 17, 27, 0.85) 0%,
             transparent 100%
           );
         }
@@ -506,29 +661,34 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           pointer-events: none;
           background: linear-gradient(
             to top,
-            rgba(13, 17, 27, 0.8) 0%,
+            #0d111b 0%,
             transparent 100%
           );
         }
 
-        /* Central Stage: Perfectly Centered with Optical Balance on Mobile */
+        /* Central Stage: Perfectly Centered inside safe mobile viewport */
         .hero-content-stage {
-          position: relative;
+          position: absolute;
+          top: 0;
+          left: 50%;
+          transform: translateX(-50%);
           z-index: 10;
           width: 100%;
           max-width: 1200px;
+          height: 100svh;
           padding: 0 1.25rem;
           display: flex;
           align-items: center;
           justify-content: center;
           text-align: center;
           box-sizing: border-box;
+          pointer-events: none;
         }
 
         @media (max-width: 768px) {
           .hero-content-stage {
             padding: 0 1rem;
-            padding-top: 1.5rem;
+            padding-top: env(safe-area-inset-top, 0px);
           }
         }
 
@@ -541,6 +701,7 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           align-items: center;
           justify-content: center;
           will-change: transform, opacity;
+          backface-visibility: hidden;
           box-sizing: border-box;
           padding: 0 0.5rem;
         }
@@ -553,10 +714,9 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           text-transform: uppercase;
           color: rgba(255, 255, 255, 0.85);
           margin-bottom: 0.7rem;
-          text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+          text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
           display: inline-block;
           max-width: 90vw;
-          transition: letter-spacing 0.4s ease, opacity 0.4s ease;
         }
 
         @media (max-width: 768px) {
@@ -575,7 +735,7 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           }
         }
 
-        /* Single Word Monumental Headline - Refined Luxury Proportion with Minimalist Hover Aura */
+        /* Single Word Monumental Headline - text-shadow instead of expensive drop-shadow filter */
         .hero-single-word {
           font-size: clamp(3.0rem, 8.5vw, 6.2rem);
           line-height: 0.95;
@@ -584,10 +744,7 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           text-transform: uppercase;
           color: #ffffff;
           margin-bottom: 1.6rem;
-          background: linear-gradient(180deg, #ffffff 45%, #e2e8f0 85%, #ffc285 100%);
-          -webkit-background-clip: text;
-          -webkit-text-fill-color: transparent;
-          filter: drop-shadow(0 4px 28px rgba(0, 0, 0, 0.75));
+          text-shadow: 0 4px 24px rgba(0, 0, 0, 0.65);
           white-space: nowrap;
           word-break: keep-all;
           max-width: 96vw;
@@ -595,16 +752,12 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           user-select: none;
           transform: translate3d(0, 0, 0);
           transition: letter-spacing 0.55s cubic-bezier(0.16, 1, 0.3, 1),
-            transform 0.55s cubic-bezier(0.16, 1, 0.3, 1),
-            filter 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+            transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
         }
 
-        /* Premium & Minimal Heading Hover Animation */
         .hero-single-word:hover {
-          letter-spacing: 0.20em;
-          transform: translate3d(0, -3px, 0) scale(1.018);
-          filter: drop-shadow(0 8px 32px rgba(255, 168, 82, 0.4))
-            drop-shadow(0 2px 10px rgba(255, 255, 255, 0.25));
+          letter-spacing: 0.18em;
+          transform: translate3d(0, -3px, 0);
         }
 
         @media (max-width: 768px) {
@@ -634,7 +787,7 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           }
         }
 
-        /* Radiant Luminous Molten Gold Button - Refined Minimal Proportions */
+        /* Solid Luxury Gold Button */
         .hero-button-wrap {
           display: flex;
           align-items: center;
@@ -659,8 +812,7 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           border-radius: 9999px;
           border: 1px solid rgba(255, 255, 255, 0.55);
           box-shadow: none !important;
-          transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-            box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+          transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
           touch-action: manipulation;
           -webkit-tap-highlight-color: transparent;
           max-width: 88vw;
@@ -693,19 +845,6 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           }
         }
 
-        .btn-shine-sweep {
-          display: none !important;
-        }
-
-        @keyframes shineSweep {
-          0%, 65% {
-            left: -100%;
-          }
-          100% {
-            left: 200%;
-          }
-        }
-
         .btn-arrow {
           font-size: 1rem;
           font-weight: 900;
@@ -716,12 +855,12 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           transform: translateX(4px);
         }
 
-        /* Refined Minimal Scroll Indicator */
+        /* Refined Minimal Scroll Indicator (No backdrop-filter over live video) */
         .scroll-indicator-container {
           position: absolute;
-          bottom: 2.2rem;
+          bottom: calc(env(safe-area-inset-bottom, 0px) + 2rem);
           left: 50%;
-          transform: translateX(-50%);
+          transform: translate3d(-50%, 0, 0);
           z-index: 12;
           will-change: transform, opacity;
           pointer-events: none;
@@ -729,7 +868,7 @@ export default function Hero({ onOpenBooking }: HeroProps) {
 
         @media (max-width: 768px) {
           .scroll-indicator-container {
-            bottom: clamp(1rem, 3.5vh, 1.8rem);
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 1.4rem);
           }
         }
 
@@ -744,10 +883,8 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           align-items: center;
           gap: 0.55rem;
           padding: 0.42rem 1.05rem;
-          background: rgba(7, 9, 14, 0.65);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
-          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(13, 17, 27, 0.88);
+          border: 1px solid rgba(255, 255, 255, 0.16);
           border-radius: 100px;
         }
 
@@ -777,31 +914,21 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           color: var(--accent-peach);
           font-size: 0.78rem;
           font-weight: 700;
-          animation: bounceChevron 2s infinite ease-in-out;
-        }
-
-        @keyframes bounceChevron {
-          0%, 100% {
-            transform: translateY(0);
-          }
-          50% {
-            transform: translateY(3px);
-          }
         }
       `}</style>
     </section>
   );
 }
 
-// Bulletproof slide metrics: Slide 0 is 100% VISIBLE AT PROGRESS 0!
+// Precision slide metrics: Slide 0 is 100% VISIBLE AT PROGRESS 0!
 function computeSlideMetrics(progress: number, slideIdx: number) {
   if (slideIdx === 0) {
-    // Slide 0 (ZEUS): Fully visible at 0.0 -> 0.25, fades out 0.25 -> 0.35
-    if (progress <= 0.25) {
+    // Slide 0 (ZEUS): Fully visible 0.0 -> 0.28, fades out 0.28 -> 0.38
+    if (progress <= 0.28) {
       return { opacity: 1, translateY: 0, scale: 1 };
     }
-    if (progress > 0.25 && progress < 0.35) {
-      const t = (progress - 0.25) / 0.10;
+    if (progress > 0.28 && progress < 0.38) {
+      const t = (progress - 0.28) / 0.10;
       const ease = t * t * (3 - 2 * t);
       return { opacity: 1 - ease, translateY: -ease * 25, scale: 1 - ease * 0.03 };
     }
@@ -809,20 +936,20 @@ function computeSlideMetrics(progress: number, slideIdx: number) {
   }
 
   if (slideIdx === 1) {
-    // Slide 1 (PRECISION): Fades in 0.30 -> 0.38, active 0.38 -> 0.60, fades out 0.60 -> 0.70
-    if (progress < 0.30) {
+    // Slide 1 (PRECISION): Fades in 0.34 -> 0.42, active 0.42 -> 0.62, fades out 0.62 -> 0.70
+    if (progress < 0.34) {
       return { opacity: 0, translateY: 25, scale: 0.97 };
     }
-    if (progress >= 0.30 && progress < 0.38) {
-      const t = (progress - 0.30) / 0.08;
+    if (progress >= 0.34 && progress < 0.42) {
+      const t = (progress - 0.34) / 0.08;
       const ease = t * t * (3 - 2 * t);
       return { opacity: ease, translateY: (1 - ease) * 25, scale: 0.97 + ease * 0.03 };
     }
-    if (progress >= 0.38 && progress <= 0.60) {
+    if (progress >= 0.42 && progress <= 0.62) {
       return { opacity: 1, translateY: 0, scale: 1 };
     }
-    if (progress > 0.60 && progress < 0.70) {
-      const t = (progress - 0.60) / 0.10;
+    if (progress > 0.62 && progress < 0.70) {
+      const t = (progress - 0.62) / 0.08;
       const ease = t * t * (3 - 2 * t);
       return { opacity: 1 - ease, translateY: -ease * 25, scale: 1 - ease * 0.03 };
     }
@@ -830,20 +957,20 @@ function computeSlideMetrics(progress: number, slideIdx: number) {
   }
 
   if (slideIdx === 2) {
-    // Slide 2 (IMMORTAL): Fades in 0.68 -> 0.76, active 0.76 -> 0.90, fades out 0.90 -> 1.00
-    if (progress < 0.68) {
+    // Slide 2 (IMMORTAL): Fades in 0.66 -> 0.74, active 0.74 -> 0.92, fades out 0.92 -> 1.00
+    if (progress < 0.66) {
       return { opacity: 0, translateY: 25, scale: 0.97 };
     }
-    if (progress >= 0.68 && progress < 0.76) {
-      const t = (progress - 0.68) / 0.08;
+    if (progress >= 0.66 && progress < 0.74) {
+      const t = (progress - 0.66) / 0.08;
       const ease = t * t * (3 - 2 * t);
       return { opacity: ease, translateY: (1 - ease) * 25, scale: 0.97 + ease * 0.03 };
     }
-    if (progress >= 0.76 && progress <= 0.90) {
+    if (progress >= 0.74 && progress <= 0.92) {
       return { opacity: 1, translateY: 0, scale: 1 };
     }
-    if (progress > 0.90 && progress <= 1.0) {
-      const t = (progress - 0.90) / 0.10;
+    if (progress > 0.92 && progress <= 1.0) {
+      const t = (progress - 0.92) / 0.08;
       const ease = t * t * (3 - 2 * t);
       return { opacity: 1 - ease, translateY: -ease * 25, scale: 1 - ease * 0.03 };
     }

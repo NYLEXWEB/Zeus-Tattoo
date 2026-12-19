@@ -8,45 +8,23 @@ interface HeaderProps {
 
 export default function Header({ onOpenBooking }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
   const [isPastHero, setIsPastHero] = useState(false);
 
   useEffect(() => {
-    const checkScroll = (y?: number) => {
-      const scrollPos = typeof y === "number" ? y : window.scrollY;
-      setIsScrolled(scrollPos > 15);
+    const heroEl = document.querySelector("#home");
+    let observer: IntersectionObserver | undefined;
 
-      const heroEl = document.querySelector("#home");
-      if (heroEl) {
-        const rect = heroEl.getBoundingClientRect();
-        // Hide past hero when bottom of hero reaches top header zone (80px)
-        setIsPastHero(rect.bottom <= 80);
-      } else {
-        setIsPastHero(scrollPos > window.innerHeight);
-      }
-    };
+    if (heroEl && "IntersectionObserver" in window) {
+      // Zero layout thrashing: flips header state cleanly the instant hero bottom crosses 80px
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          setIsPastHero(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+        },
+        { rootMargin: "-80px 0px 0px 0px", threshold: 0 }
+      );
+      observer.observe(heroEl);
+    }
 
-    checkScroll();
-
-    const handleScroll = () => checkScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    window.addEventListener("resize", handleScroll, { passive: true });
-
-    // Also sync with Lenis if initialized
-    let cleanupLenis: (() => void) | undefined;
-    const bindLenis = () => {
-      if ((window as any).__lenis) {
-        const onLenisScroll = ({ scroll }: { scroll: number }) => checkScroll(scroll);
-        (window as any).__lenis.on("scroll", onLenisScroll);
-        cleanupLenis = () => {
-          (window as any).__lenis?.off("scroll", onLenisScroll);
-        };
-      }
-    };
-    bindLenis();
-    const lenisTimer = setTimeout(bindLenis, 400);
-
-    // Escape key listener to close mobile menu
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setMobileMenuOpen(false);
@@ -55,11 +33,8 @@ export default function Header({ onOpenBooking }: HeaderProps) {
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      window.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("resize", handleScroll);
+      observer?.disconnect();
       window.removeEventListener("keydown", handleKeyDown);
-      clearTimeout(lenisTimer);
-      if (cleanupLenis) cleanupLenis();
     };
   }, []);
 

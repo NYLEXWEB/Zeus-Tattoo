@@ -76,9 +76,6 @@ export default function Services({ onOpenBooking }: ServicesProps) {
       className="services-section"
       suppressHydrationWarning={true}
     >
-      {/* Ambient background atmosphere glow */}
-      <div className="ambient-fog-orb gold" style={{ top: "10%", right: "-10%", width: "450px", height: "450px" }} aria-hidden="true" />
-      <div className="ambient-fog-orb blue" style={{ bottom: "5%", left: "-10%", width: "400px", height: "400px" }} aria-hidden="true" />
       <div className="container">
         <div className="section-title-wrapper">
           <span className="section-subtitle">Our Expertise</span>
@@ -99,7 +96,6 @@ export default function Services({ onOpenBooking }: ServicesProps) {
                   className="panel-bg"
                 />
                 <div className="panel-overlay-dark" />
-                <div className="panel-overlay-glow" />
                 <div className="panel-content">
                   <div className="panel-collapsed-header">
                     <span className="panel-num">0{item.id}</span>
@@ -137,12 +133,8 @@ export default function Services({ onOpenBooking }: ServicesProps) {
 
       <style>{`
         .services-section {
-          background: linear-gradient(
-            180deg,
-            var(--bg-storm-dark) 0%,
-            var(--bg-storm-medium) 100%
-          );
-          padding: 7rem 0;
+          background-color: #0d111b;
+          padding: 6.5rem 0;
           position: relative;
         }
         .services-panels-container {
@@ -155,14 +147,16 @@ export default function Services({ onOpenBooking }: ServicesProps) {
 
         .service-panel {
           cursor: pointer;
-          border: 1px solid rgba(255, 168, 82, 0.12);
+          border: 1px solid rgba(255, 255, 255, 0.08);
           border-radius: 20px;
           flex-direction: column;
           width: 100%;
           display: flex;
           position: relative;
           overflow: hidden;
-          transition: border-color 0.35s ease, box-shadow 0.4s ease;
+          background: #111622;
+          box-shadow: none !important;
+          transition: border-color 0.35s ease;
           transform: translateZ(0);
           backface-visibility: hidden;
         }
@@ -180,14 +174,13 @@ export default function Services({ onOpenBooking }: ServicesProps) {
           .service-panel {
             position: sticky !important;
             width: 100% !important;
-            border-radius: 24px !important;
-            margin-bottom: 3.5rem !important;
-            background: linear-gradient(170deg, #141c2c 0%, #07090e 100%) !important;
-            border: 1px solid rgba(255, 168, 82, 0.35) !important;
-            box-shadow: 0 -8px 25px rgba(0, 0, 0, 0.8), 0 16px 45px rgba(0, 0, 0, 0.95) !important;
+            border-radius: 20px !important;
+            margin-bottom: 2.5rem !important;
+            background: #111622 !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            box-shadow: none !important;
             overflow: hidden !important;
             transform: translateZ(0) !important;
-            will-change: transform !important;
           }
 
           .service-panel:nth-child(1) {
@@ -247,16 +240,15 @@ export default function Services({ onOpenBooking }: ServicesProps) {
             min-width: 0;
             height: 100%;
             transition: flex 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 0.35s ease,
-              box-shadow 0.4s ease;
+              border-color 0.35s ease;
           }
 
           .service-panel.expanded {
             flex: 3.6 1 0%;
-            border-color: rgba(255, 168, 82, 0.5);
-            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+            border-color: rgba(255, 168, 82, 0.45);
           }
         }
+
         .panel-bg {
           background-position: center;
           background-size: cover;
@@ -264,9 +256,9 @@ export default function Services({ onOpenBooking }: ServicesProps) {
           height: 220px;
           transform: translateZ(0);
           backface-visibility: hidden;
-          will-change: transform;
           transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
         }
+
         @media (min-width: 992px) {
           .panel-bg {
             height: 100%;
@@ -274,40 +266,24 @@ export default function Services({ onOpenBooking }: ServicesProps) {
             inset: 0;
           }
           .service-panel.expanded .panel-bg {
-            transform: scale(1.06);
+            transform: scale(1.05);
           }
         }
+
         .panel-overlay-dark {
           z-index: 1;
           pointer-events: none;
-          background: linear-gradient(
-            rgba(7, 9, 14, 0.4) 0%,
-            rgba(7, 9, 14, 0.95) 100%
-          );
+          background: rgba(13, 17, 27, 0.78);
           position: absolute;
           inset: 0;
           opacity: 0.85;
           transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1);
         }
+
         .service-panel.expanded .panel-overlay-dark {
           opacity: 0.55;
         }
-        .panel-overlay-glow {
-          z-index: 2;
-          pointer-events: none;
-          opacity: 0;
-          background: radial-gradient(
-            circle at 50% 100%,
-            rgba(255, 168, 82, 0.15),
-            transparent 70%
-          );
-          transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-          position: absolute;
-          inset: 0;
-        }
-        .service-panel.expanded .panel-overlay-glow {
-          opacity: 1;
-        }
+
         .panel-content {
           z-index: 10;
           flex-direction: column;
@@ -318,6 +294,7 @@ export default function Services({ onOpenBooking }: ServicesProps) {
           position: relative;
           min-width: 0;
         }
+
         @media (min-width: 992px) {
           .panel-content {
             padding: 2.8rem;
@@ -326,9 +303,11 @@ export default function Services({ onOpenBooking }: ServicesProps) {
             overflow: hidden;
           }
         }
+
         .panel-collapsed-header {
           display: none;
         }
+
         @media (min-width: 992px) {
           .panel-collapsed-header {
             pointer-events: none;
@@ -351,14 +330,15 @@ export default function Services({ onOpenBooking }: ServicesProps) {
             transform: translateY(-8px);
           }
         }
+
         .panel-num {
           font-family: var(--font-headings);
           color: var(--accent-peach);
           letter-spacing: 0.05em;
-          text-shadow: 0 0 10px rgba(255, 168, 82, 0.3);
           font-size: 1.4rem;
           font-weight: 400;
         }
+
         .panel-vertical-title {
           writing-mode: vertical-rl;
           font-family: var(--font-headings);
@@ -370,6 +350,7 @@ export default function Services({ onOpenBooking }: ServicesProps) {
           font-weight: 700;
           transform: rotate(180deg);
         }
+
         .panel-body {
           opacity: 1;
           pointer-events: auto;
@@ -377,6 +358,7 @@ export default function Services({ onOpenBooking }: ServicesProps) {
           display: flex;
           transform: none;
         }
+
         @media (min-width: 992px) {
           .panel-body {
             opacity: 0;
@@ -393,6 +375,7 @@ export default function Services({ onOpenBooking }: ServicesProps) {
               transform 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.12s;
           }
         }
+
         .panel-subtitle-label {
           letter-spacing: 0.15em;
           text-transform: uppercase;
@@ -402,6 +385,7 @@ export default function Services({ onOpenBooking }: ServicesProps) {
           font-weight: 700;
           display: block;
         }
+
         .panel-title-expanded {
           font-family: var(--font-headings);
           color: var(--text-main);
@@ -411,11 +395,13 @@ export default function Services({ onOpenBooking }: ServicesProps) {
           font-weight: 800;
           line-height: 1.2;
         }
+
         @media (min-width: 768px) {
           .panel-title-expanded {
             font-size: 2.2rem;
           }
         }
+
         .panel-desc {
           font-family: var(--font-desc);
           color: var(--text-muted);
@@ -424,12 +410,14 @@ export default function Services({ onOpenBooking }: ServicesProps) {
           font-size: 0.95rem;
           line-height: 1.6;
         }
+
         .panel-tags {
           display: flex;
           flex-wrap: wrap;
           gap: 0.5rem;
           margin-bottom: 1.6rem;
         }
+
         .panel-tag-chip {
           display: inline-flex;
           align-items: center;
@@ -437,20 +425,23 @@ export default function Services({ onOpenBooking }: ServicesProps) {
           font-weight: 600;
           letter-spacing: 0.05em;
           text-transform: uppercase;
-          color: var(--accent-peach-bright);
+          color: var(--accent-peach);
           background: rgba(255, 168, 82, 0.08);
           border: 1px solid rgba(255, 168, 82, 0.2);
           border-radius: 100px;
           padding: 0.3rem 0.8rem;
         }
+
         .panel-action {
           padding-top: 0.5rem;
         }
+
         .panel-booking-btn {
           text-align: center;
           justify-content: center;
           width: 100%;
         }
+
         @media (min-width: 768px) {
           .panel-booking-btn {
             width: auto;

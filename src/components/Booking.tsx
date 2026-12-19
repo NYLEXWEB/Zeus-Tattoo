@@ -143,7 +143,7 @@ export default function Booking() {
           </div>
 
           <div className="direct-dm-note">
-            <div className="dm-icon">⚡</div>
+            <div className="dm-icon">✦</div>
             <div className="dm-text">
               <p style={{ fontWeight: 700, color: "var(--accent-peach)" }}>
                 Want a Faster Response?
@@ -647,7 +647,7 @@ export default function Booking() {
           height: 72px;
           margin-bottom: 0.5rem;
           display: flex;
-          box-shadow: 0 0 25px rgba(255, 168, 82, 0.25);
+          box-shadow: none !important;
         }
         .success-heading {
           text-transform: uppercase;
@@ -669,8 +669,8 @@ export default function Booking() {
         }
 
         .atelier-branches-wrap {
-          border: 1px solid rgba(255, 255, 255, 0.09);
-          background: #080a0f;
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          background: #111622;
           border-radius: 4px;
           box-shadow: none !important;
           overflow: hidden;
@@ -682,7 +682,7 @@ export default function Booking() {
           gap: 1.5rem;
           padding: 2.4rem 2.4rem 2rem;
           border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-          background: #06070a;
+          background: #111622;
           box-shadow: none !important;
         }
 
@@ -725,7 +725,7 @@ export default function Booking() {
           align-items: center;
           gap: 0;
           border: 1px solid rgba(255, 255, 255, 0.12);
-          background: #0a0d13;
+          background: #0d111b;
           border-radius: 2px;
           box-shadow: none !important;
         }
@@ -783,7 +783,7 @@ export default function Booking() {
 
         .atelier-card {
           padding: 2.2rem 2.4rem;
-          background: #080a0f;
+          background: #111622;
           cursor: pointer;
           transition: background 0.25s ease;
           display: flex;
@@ -810,7 +810,7 @@ export default function Booking() {
         }
 
         .atelier-card.is-active-branch {
-          background: #0d1017;
+          background: #151c2b;
         }
 
         .atelier-card.is-active-branch::before {
@@ -940,7 +940,7 @@ export default function Booking() {
         .atelier-map-frame {
           position: relative;
           width: 100%;
-          background: #050608;
+          background: #0d111b;
           box-shadow: none !important;
         }
 

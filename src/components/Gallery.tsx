@@ -343,7 +343,7 @@ export default function Gallery() {
 
       <style dangerouslySetInnerHTML={{ __html: `
         .gallery-section {
-          background-color: var(--bg-storm-dark);
+          background-color: #0d111b;
           padding: 7rem 0 6rem;
           position: relative;
           overflow: hidden;

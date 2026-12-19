@@ -70,7 +70,7 @@ export default function Footer() {
                   alt="Zeus Tattoo Logo"
                   className="brand-logo-img"
                 />
-                <span className="logo-halo" />
+                
               </div>
               <span className="logo-text">Zeus Tattoo</span>
             </div>
@@ -225,7 +225,7 @@ export default function Footer() {
 
         {/* Archival Monogram Watermark */}
         <div className="archival-watermark" aria-hidden="true">
-          ZEUS TATTO
+          ZEUS TATTOO
         </div>
 
         {/* Footer Bottom Bar with Back to Top */}
@@ -254,7 +254,7 @@ export default function Footer() {
 
       <style>{`
         .site-footer {
-          background-color: var(--bg-storm-medium);
+          background-color: #0d111b;
           position: relative;
           padding: 5rem 0 2rem;
           overflow: hidden;
@@ -530,7 +530,7 @@ export default function Footer() {
           background: rgba(255, 168, 82, 0.12);
           color: var(--accent-peach-bright);
           transform: translateY(-2px);
-          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+          box-shadow: none !important;
         }
 
         /* Link Columns */
@@ -806,7 +806,7 @@ export default function Footer() {
           border-color: var(--accent-peach);
           color: var(--accent-peach-bright);
           transform: translateY(-3px);
-          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+          box-shadow: none !important;
         }
 
         .arrow-circle {

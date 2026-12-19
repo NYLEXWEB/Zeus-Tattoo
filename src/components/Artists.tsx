@@ -444,7 +444,7 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
       <style dangerouslySetInnerHTML={{
         __html: `
         .artists-revolving-section {
-          background-color: var(--bg-storm-dark);
+          background-color: #0d111b;
           padding: 6rem 0 7rem;
           position: relative;
           overflow: hidden;
@@ -728,7 +728,7 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
 
         .artist-consult-btn:hover,
         .artist-consult-btn.btn-active-front {
-          background: linear-gradient(135deg, var(--accent-peach), #e08e3e);
+          background: #ffa852;
           color: var(--text-dark);
           border-color: transparent;
         }
@@ -768,7 +768,7 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           border-color: var(--accent-peach);
           color: #fff;
           transform: scale(1.08);
-          box-shadow: 0 0 20px rgba(255, 168, 82, 0.3);
+          box-shadow: none !important;
         }
 
         .artist-dots-container {

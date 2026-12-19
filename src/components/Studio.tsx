@@ -296,7 +296,7 @@ export default function Studio() {
           background-color: var(--accent-peach);
           width: 5px;
           height: 5px;
-          box-shadow: 0 0 6px var(--accent-peach);
+          box-shadow: none;
           border-radius: 50%;
         }
         .studio-controls {
@@ -400,7 +400,8 @@ export default function Studio() {
             box-shadow 0.8s;
           position: relative;
           overflow: hidden;
-          box-shadow: 0 15px 40px rgba(0, 0, 0, 0.6);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          box-shadow: none !important;
         }
         .fan-card.active .fan-card-inner {
           box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8),

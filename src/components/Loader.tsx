@@ -1,37 +1,22 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
+import { gsap } from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-const CRITICAL_ASSETS = [
-  "/assets/logo.png",
-  "/assets/hero-bg.jpg",
-  "/scrolling-video/desktop/poster.webp",
-  "/assets/about-us.jpg",
-  "/assets/tattoo-ganesha.jpg",
-  "/assets/tattoo-jesus.png",
-  "/assets/tattoo-boat.png",
-  "/assets/tattoo-flowers.png",
-  "/assets/tattoo-date.png",
-  "/assets/piercing-1.jpg",
-  "/assets/piercing-2.jpg",
-  "/assets/piercing-3.jpg",
-  "/assets/piercing-4.jpg",
-  "/assets/piercing-5.jpg",
-  "/assets/studio-1.jpg",
-  "/assets/studio-2.jpg",
-  "/assets/studio-3.jpg",
-  "/assets/studio-4.jpg",
-  "/assets/studio-5.jpg",
-  "/assets/moment-1.jpg",
-  "/assets/moment-2.jpg",
-  "/assets/service-microblading.jpg",
-  "/assets/service-lip.jpg",
-  "/images/IMG_20261103_134519.jpg",
-  "/images/IMG_20261103_134832.jpg",
-  "/images/IMG_20261103_134938.jpg",
-  "/images/IMG_20261103_135021.jpg",
-  "/images/IMG_20261103_134639.jpg",
-];
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
+
+const getVideoConfig = (mobile: boolean) => ({
+  videoSrc: mobile
+    ? "/scrolling-video/mobile/hero-mobile-portrait.mp4"
+    : "/scrolling-video/desktop/hero-desktop.mp4",
+  posterSrc: mobile
+    ? "/scrolling-video/mobile/poster-portrait.webp"
+    : "/scrolling-video/desktop/poster.webp",
+  expectedBytes: mobile ? 6048566 : 17478446,
+});
 
 export default function Loader() {
   const [displayPercent, setDisplayPercent] = useState(0);
@@ -43,70 +28,176 @@ export default function Loader() {
   useEffect(() => {
     document.body.style.overflow = "hidden";
     let isMounted = true;
-    let loadedCount = 0;
-    const isDesktop = typeof window !== "undefined" && window.innerWidth > 1024;
-    const totalAssets = CRITICAL_ASSETS.length + 1;
+    let finishing = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const controller = new AbortController();
 
-    // Smooth counter animation loop synced with real progress
+    const unlockAndRefresh = () => {
+      document.body.style.overflow = "";
+      window.__lenis?.resize();
+      ScrollTrigger.refresh();
+    };
+
+    // Smooth counter animation loop synced with real download progress
     const animInterval = setInterval(() => {
       if (currentPercentRef.current < targetPercentRef.current) {
         currentPercentRef.current = Math.min(
           targetPercentRef.current,
-          currentPercentRef.current + Math.max(1, Math.ceil((targetPercentRef.current - currentPercentRef.current) * 0.25))
+          currentPercentRef.current +
+            Math.max(1, Math.ceil((targetPercentRef.current - currentPercentRef.current) * 0.24))
         );
-        setDisplayPercent(currentPercentRef.current);
+        if (isMounted) setDisplayPercent(currentPercentRef.current);
       }
 
-      if (currentPercentRef.current >= 100 && targetPercentRef.current >= 100) {
+      if (currentPercentRef.current >= 100 && targetPercentRef.current >= 100 && !finishing) {
+        finishing = true;
         clearInterval(animInterval);
-        setTimeout(() => {
+        const t1 = setTimeout(() => {
           if (!isMounted) return;
           setFadeOut(true);
-          document.body.style.overflow = "unset";
-          setTimeout(() => {
+          unlockAndRefresh();
+          const t2 = setTimeout(() => {
             if (isMounted) setVisible(false);
-          }, 750);
-        }, 300);
+          }, 600);
+          timers.push(t2);
+        }, 200);
+        timers.push(t1);
       }
-    }, 25);
+    }, 20);
 
-    const updateRealProgress = () => {
-      loadedCount++;
-      const realP = Math.min(100, Math.floor((loadedCount / totalAssets) * 100));
-      targetPercentRef.current = realP;
+    const isMobileDevice = window.innerWidth <= 768;
+    const { videoSrc, posterSrc, expectedBytes } = getVideoConfig(isMobileDevice);
+
+    // 1. Preload only the device-appropriate critical images (15% of progress)
+    const criticalImages = ["/assets/logo.png", posterSrc, "/assets/about-us.jpg"];
+    let imagesLoaded = 0;
+    const updateImagesProgress = () => {
+      imagesLoaded++;
+      const imgP = Math.round((imagesLoaded / criticalImages.length) * 15);
+      targetPercentRef.current = Math.max(targetPercentRef.current, imgP);
     };
 
-    // 1. Preload each critical image asset
-    CRITICAL_ASSETS.forEach((src) => {
+    criticalImages.forEach((src) => {
       const img = new Image();
       img.src = src;
       if (img.complete) {
-        updateRealProgress();
+        updateImagesProgress();
       } else {
-        img.onload = updateRealProgress;
-        img.onerror = updateRealProgress;
+        img.onload = updateImagesProgress;
+        img.onerror = updateImagesProgress;
       }
     });
 
-    // 2. Wait for web fonts & DOM ready state
-    if (document.fonts) {
-      document.fonts.ready.then(() => {
-        if (targetPercentRef.current < 50 && loadedCount > 0) {
-          targetPercentRef.current = Math.max(targetPercentRef.current, 50);
-        }
-      });
-    }
+    // 2. Single-source Hero Video Preloader & RAM Blob Caching (15% -> 100%)
+    // Hero waits for this single decision so the video is NEVER downloaded twice
+    // and src is NEVER swapped mid-scroll.
+    let settled = false;
 
-    // Safety timeout in case of slow network
-    const safetyTimeout = setTimeout(() => {
+    const finalizeVideoState = (url: string, isBlob: boolean) => {
+      if (settled) return;
+      settled = true;
+
+      if (isBlob) {
+        window.__heroVideoBlobUrl = url;
+      }
+
+      window.__heroVideoState = {
+        status: isBlob ? "ready" : "fallback",
+        isMobile: isMobileDevice,
+        url,
+        isBlob,
+      };
+
+      window.dispatchEvent(
+        new CustomEvent("zeus:video-ready", {
+          detail: window.__heroVideoState,
+        })
+      );
       targetPercentRef.current = 100;
-    }, 3800);
+    };
+
+    window.__heroVideoState = {
+      status: "loading",
+      isMobile: isMobileDevice,
+      url: videoSrc,
+      isBlob: false,
+    };
+
+    const loadVideoAsset = async () => {
+      // Reuse in-memory blob if already cached
+      if (window.__heroVideoBlobUrl) {
+        finalizeVideoState(window.__heroVideoBlobUrl, true);
+        return;
+      }
+
+      try {
+        const response = await fetch(videoSrc, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(`Video fetch HTTP status: ${response.status}`);
+        }
+
+        const contentLength = response.headers.get("content-length");
+        const total = contentLength ? parseInt(contentLength, 10) : expectedBytes;
+
+        const reader = response.body?.getReader();
+        if (!reader) {
+          const blob = await response.blob();
+          if (settled) return;
+          const blobUrl = URL.createObjectURL(blob);
+          finalizeVideoState(blobUrl, true);
+          return;
+        }
+
+        const chunks: Uint8Array[] = [];
+        let received = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (settled) return;
+          if (value) {
+            chunks.push(value);
+            received += value.length;
+            const videoPct = 15 + Math.round((received / total) * 83);
+            targetPercentRef.current = Math.min(98, Math.max(targetPercentRef.current, videoPct));
+          }
+        }
+
+        if (settled) return;
+        const blob = new Blob(chunks, { type: "video/mp4" });
+        const blobUrl = URL.createObjectURL(blob);
+        finalizeVideoState(blobUrl, true);
+      } catch (err: any) {
+        if (err?.name === "AbortError") {
+          // Timeout already dispatched fallback cleanly
+          return;
+        }
+        console.warn("Hero video prefetch fallback to streaming:", err);
+        finalizeVideoState(videoSrc, false);
+      }
+    };
+
+    loadVideoAsset();
+
+    // 3. Resilient safety timeout: abort slow prefetch and fall back cleanly to faststart HTTP stream
+    // so there is zero double download and zero mid-scroll src swap.
+    const safetyTimeout = setTimeout(() => {
+      if (!settled) {
+        controller.abort();
+        finalizeVideoState(videoSrc, false);
+      }
+    }, 8000);
+    timers.push(safetyTimeout);
 
     return () => {
       isMounted = false;
       clearInterval(animInterval);
-      clearTimeout(safetyTimeout);
-      document.body.style.overflow = "unset";
+      timers.forEach((t) => clearTimeout(t));
+      controller.abort();
+      document.body.style.overflow = "";
     };
   }, []);
 
@@ -116,11 +207,10 @@ export default function Loader() {
     <div className={`loader-wrapper ${fadeOut ? "fade-out" : ""}`}>
       <div className="loader-content">
         <div className="loader-logo-container">
-          <div className="loader-logo-glow" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/assets/logo.png"
-            alt="Zeus Tattoo Logo Loader"
+            alt="Zeus Tattoo Logo"
             className="loader-logo"
           />
         </div>
@@ -147,11 +237,11 @@ export default function Loader() {
           z-index: 99999;
           opacity: 1;
           visibility: visible;
-          background-color: #07090e;
+          background-color: #0d111b;
           justify-content: center;
           align-items: center;
-          transition: opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1),
-            visibility 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+          transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+            visibility 0.6s cubic-bezier(0.16, 1, 0.3, 1);
           display: flex;
           position: fixed;
           inset: 0;
@@ -159,6 +249,7 @@ export default function Loader() {
         .loader-wrapper.fade-out {
           opacity: 0;
           visibility: hidden;
+          pointer-events: none;
         }
         .loader-content {
           user-select: none;
@@ -169,120 +260,70 @@ export default function Loader() {
         .loader-logo-container {
           justify-content: center;
           align-items: center;
-          width: 140px;
-          height: 140px;
-          margin-bottom: 2rem;
+          width: 120px;
+          height: 120px;
+          margin-bottom: 1.5rem;
           display: flex;
           position: relative;
         }
         .loader-logo {
           object-fit: contain;
           z-index: 2;
-          filter: drop-shadow(0 0 20px #ffa8524d);
-          width: 100px;
-          height: 100px;
-          animation: 2.5s ease-in-out infinite logoPulse;
+          width: 90px;
+          height: 90px;
           position: relative;
-        }
-        .loader-logo-glow {
-          background-color: var(--accent-peach-glow);
-          filter: blur(35px);
-          z-index: 1;
-          border-radius: 50%;
-          width: 110px;
-          height: 110px;
-          animation: 2.5s ease-in-out infinite alternate glowPulse;
-          position: absolute;
         }
         .loader-brand-title {
           font-family: var(--font-headings);
-          letter-spacing: 0.4em;
+          letter-spacing: 0.35em;
           text-transform: uppercase;
-          color: var(--text-muted);
-          margin-bottom: 3.5rem;
-          margin-left: 0.4em;
-          font-size: 1rem;
+          color: #ffffff;
+          margin-bottom: 2.5rem;
+          margin-left: 0.35em;
+          font-size: 0.95rem;
           font-weight: 800;
-          animation: 2.5s ease-in-out infinite textOpacityPulse;
         }
         .loader-counter {
           align-items: flex-end;
-          margin-bottom: 1.5rem;
+          margin-bottom: 1.25rem;
           font-family: monospace;
           display: flex;
         }
         .counter-num {
-          color: var(--text-main);
+          color: #ffffff;
           letter-spacing: 0.05em;
           font-size: 3.2rem;
           font-weight: 300;
           line-height: 1;
         }
         .counter-percent {
-          color: var(--accent-peach);
+          color: #ffa852;
           margin-bottom: 0.4rem;
           margin-left: 0.2rem;
           font-size: 1.2rem;
+          font-weight: 600;
         }
         .loader-progress-track {
-          background: #ffa85214;
+          background: rgba(255, 255, 255, 0.08);
           border-radius: 100px;
           width: 180px;
-          height: 1px;
-          margin-bottom: 5rem;
+          height: 2px;
+          margin-bottom: 3.5rem;
           overflow: hidden;
         }
         .loader-progress-bar {
-          background: linear-gradient(
-            to right,
-            transparent,
-            var(--accent-peach),
-            var(--accent-peach-bright)
-          );
+          background: #ffa852;
           border-radius: inherit;
           height: 100%;
           transition: width 0.15s ease-out;
-          box-shadow: 0 0 10px #ffa85299;
         }
         .loader-footer-label {
           text-transform: uppercase;
-          letter-spacing: 0.5em;
-          color: #f8fafc40;
-          margin-left: 0.5em;
-          font-size: 0.6rem;
+          letter-spacing: 0.3em;
+          color: rgba(248, 250, 252, 0.4);
+          margin-left: 0.3em;
+          font-size: 0.65rem;
           font-weight: 600;
-        }
-        @keyframes logoPulse {
-          0% {
-            transform: scale(0.95);
-          }
-          50% {
-            transform: scale(1.03);
-          }
-          to {
-            transform: scale(0.95);
-          }
-        }
-        @keyframes glowPulse {
-          0% {
-            opacity: 0.4;
-            transform: scale(0.8);
-          }
-          to {
-            opacity: 0.8;
-            transform: scale(1.1);
-          }
-        }
-        @keyframes textOpacityPulse {
-          0% {
-            opacity: 0.4;
-          }
-          50% {
-            opacity: 0.85;
-          }
-          to {
-            opacity: 0.4;
-          }
         }
       `}</style>
     </div>
