@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://zeus-tattoo.vercel.app/sitemap.xml

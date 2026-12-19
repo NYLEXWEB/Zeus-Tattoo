@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 
 export interface StudioBranch {
   id: string;
@@ -48,10 +48,163 @@ export const studioBranches: StudioBranch[] = [
   },
 ];
 
+interface SelectOption {
+  value: string;
+  label: string;
+  sublabel?: string;
+}
+
+const SERVICE_OPTIONS: SelectOption[] = [
+  { value: "tattoo", label: "Custom Tattoo", sublabel: "Bespoke realism, fine-line & mythology" },
+  { value: "piercing", label: "Precision Body Piercing", sublabel: "Implant-grade ASTM F-136 Titanium" },
+  { value: "microblading", label: "Eyebrow Microblading", sublabel: "Semi-permanent brow artistry" },
+  { value: "coverup", label: "Tattoo Restoration / Cover-up", sublabel: "Refresh or redesign existing ink" },
+];
+
+const ARTIST_OPTIONS: SelectOption[] = [
+  { value: "any", label: "No Preference", sublabel: "First Available Artist" },
+  { value: "shaibin", label: "Shaibin AS", sublabel: "Founder & Piercing Artist" },
+  { value: "jins", label: "Jins George", sublabel: "Senior Tattoo Artist" },
+  { value: "jyothika", label: "Jyothika", sublabel: "Piercing Artist" },
+  { value: "bibin", label: "Bibin George", sublabel: "Tattoo Artist" },
+  { value: "shahalya", label: "Shahalya Sherin", sublabel: "Tattoo Artist" },
+];
+
+const BRANCH_OPTIONS: SelectOption[] = [
+  { value: "kottayam", label: "Zeus Tattoo Kottayam", sublabel: "Flagship Sanctuary • Manorama Junction" },
+  { value: "kakkanad", label: "Zeus Tattoo Kakkanad", sublabel: "Ernakulam • Opposite SFS (New Branch)" },
+];
+
+interface LuxurySelectProps {
+  id: string;
+  labelId: string;
+  value: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+}
+
+function LuxurySelect({ id, labelId, value, options, onChange }: LuxurySelectProps) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const selected = options.find((o) => o.value === value) || options[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const curIdx = options.findIndex((o) => o.value === value);
+        const nextIdx =
+          e.key === "ArrowDown"
+            ? (curIdx + 1) % options.length
+            : (curIdx - 1 + options.length) % options.length;
+        onChange(options[nextIdx].value);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside, { passive: true });
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [open, options, value, onChange]);
+
+  return (
+    <div
+      ref={wrapRef}
+      className={`luxury-select-wrap ${open ? "is-open" : ""}`}
+    >
+      <button
+        type="button"
+        id={id}
+        aria-labelledby={labelId}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="luxury-select-trigger"
+      >
+        <span className="luxury-select-value">{selected.label}</span>
+        <svg
+          className="luxury-select-chevron"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </button>
+
+      {open && (
+        <ul
+          role="listbox"
+          aria-labelledby={labelId}
+          data-lenis-prevent
+          className="luxury-select-menu"
+        >
+          {options.map((opt) => {
+            const isSelected = opt.value === value;
+            return (
+              <li key={opt.value} role="option" aria-selected={isSelected}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`luxury-select-option ${isSelected ? "is-selected" : ""}`}
+                >
+                  <span className="luxury-option-text">
+                    <span className="luxury-option-label">{opt.label}</span>
+                    {opt.sublabel && (
+                      <span className="luxury-option-sub">{opt.sublabel}</span>
+                    )}
+                  </span>
+                  {isSelected && (
+                    <svg
+                      className="luxury-option-check"
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function Booking() {
   const [activeBranchIndex, setActiveBranchIndex] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [whatsappUrl, setWhatsappUrl] = useState("");
   const [formData, setFormData] = useState({
     name: "",
     contact: "",
@@ -75,19 +228,55 @@ export default function Booking() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setSubmitted(true);
-      setFormData({
-        name: "",
-        contact: "",
-        email: "",
-        location: "kottayam",
-        service: "tattoo",
-        artist: "any",
-        description: "",
-      });
-    }, 1500);
+
+    const branchLabel =
+      formData.location === "kakkanad"
+        ? "Kakkanad Studio, Ernakulam"
+        : "Kottayam Studio";
+    const serviceLabels: Record<string, string> = {
+      tattoo: "Custom Tattoo",
+      piercing: "Precision Body Piercing",
+      microblading: "Eyebrow Microblading",
+      coverup: "Tattoo Restoration / Cover-up",
+    };
+    const artistLabels: Record<string, string> = {
+      any: "No Preference (First Available)",
+      shaibin: "Shaibin AS (Founder & Piercing)",
+      jins: "Jins George (Senior Tattoo Artist)",
+      jyothika: "Jyothika (Piercing Artist)",
+      bibin: "Bibin George (Tattoo Artist)",
+      shahalya: "Shahalya Sherin (Tattoo Artist)",
+    };
+
+    const message = [
+      "Hello Zeus Tattoo! I would like to book a consultation.",
+      "",
+      `Name: ${formData.name}`,
+      `WhatsApp: ${formData.contact}`,
+      `Email: ${formData.email}`,
+      `Branch: ${branchLabel}`,
+      `Service: ${serviceLabels[formData.service] || formData.service}`,
+      `Preferred Artist: ${artistLabels[formData.artist] || formData.artist}`,
+      `Concept & Placement: ${formData.description}`,
+    ].join("\n");
+
+    const url = `https://wa.me/919495186001?text=${encodeURIComponent(message)}`;
+    setWhatsappUrl(url);
+
+    // Open WhatsApp immediately within user gesture so mobile/desktop browsers allow it
+    window.open(url, "_blank", "noopener,noreferrer");
+
+    setLoading(false);
+    setSubmitted(true);
+    setFormData({
+      name: "",
+      contact: "",
+      email: "",
+      location: "kottayam",
+      service: "tattoo",
+      artist: "any",
+      description: "",
+    });
   };
 
   return (
@@ -186,10 +375,20 @@ export default function Booking() {
                 </div>
                 <h3 className="success-heading">Consultation Request Sent</h3>
                 <p className="success-message">
-                  Thank you for reaching out to Zeus Tattoo. An artist will
-                  review your details and contact you via WhatsApp or Email
-                  within 24 hours.
+                  Your consultation details are ready on WhatsApp. Please tap
+                  Send in WhatsApp to confirm with our studio team, or click
+                  below if WhatsApp did not open automatically.
                 </p>
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-primary"
+                  >
+                    Open WhatsApp
+                  </a>
+                )}
                 <button
                   onClick={() => setSubmitted(false)}
                   className="btn-secondary"
@@ -251,60 +450,43 @@ export default function Booking() {
 
                 <div className="form-row">
                   <div className="form-group">
-                    <label htmlFor="service" className="form-label">
+                    <label id="service-label" htmlFor="service" className="form-label">
                       Desired Service
                     </label>
-                    <select
+                    <LuxurySelect
                       id="service"
-                      name="service"
+                      labelId="service-label"
                       value={formData.service}
-                      onChange={handleChange}
-                      className="form-select"
-                    >
-                      <option value="tattoo">Custom Tattoo</option>
-                      <option value="piercing">Precision Body Piercing</option>
-                      <option value="microblading">Eyebrow Microblading</option>
-                      <option value="coverup">
-                        Tattoo Restoration / Cover-up
-                      </option>
-                    </select>
+                      options={SERVICE_OPTIONS}
+                      onChange={(val) => setFormData((prev) => ({ ...prev, service: val }))}
+                    />
                   </div>
 
                   <div className="form-group">
-                    <label htmlFor="artist" className="form-label">
+                    <label id="artist-label" htmlFor="artist" className="form-label">
                       Preferred Artist
                     </label>
-                    <select
+                    <LuxurySelect
                       id="artist"
-                      name="artist"
+                      labelId="artist-label"
                       value={formData.artist}
-                      onChange={handleChange}
-                      className="form-select"
-                    >
-                      <option value="any">No Preference (First Available)</option>
-                      <option value="shaibin">Shaibin AS (Founder &amp; Piercing)</option>
-                      <option value="jins">Jins George (Senior Tattoo Artist)</option>
-                      <option value="jyothika">Jyothika (Piercing Artist)</option>
-                      <option value="bibin">Bibin George (Tattoo Artist)</option>
-                      <option value="shahalya">Shahalya Sherin (Tattoo Artist)</option>
-                    </select>
+                      options={ARTIST_OPTIONS}
+                      onChange={(val) => setFormData((prev) => ({ ...prev, artist: val }))}
+                    />
                   </div>
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="location" className="form-label">
+                  <label id="location-label" htmlFor="location" className="form-label">
                     Preferred Studio Branch
                   </label>
-                  <select
+                  <LuxurySelect
                     id="location"
-                    name="location"
+                    labelId="location-label"
                     value={formData.location}
-                    onChange={handleChange}
-                    className="form-select"
-                  >
-                    <option value="kottayam">Zeus Tattoo Kottayam (Flagship Sanctuary)</option>
-                    <option value="kakkanad">Zeus Tattoo Kakkanad, Ernakulam (Opposite SFS - New Branch)</option>
-                  </select>
+                    options={BRANCH_OPTIONS}
+                    onChange={(val) => setFormData((prev) => ({ ...prev, location: val }))}
+                  />
                 </div>
 
                 <div className="form-group">
@@ -556,6 +738,7 @@ export default function Booking() {
         }
         .form-card {
           padding: 2.5rem;
+          overflow: visible;
         }
         .booking-form {
           flex-direction: column;
@@ -566,6 +749,8 @@ export default function Booking() {
           flex-direction: column;
           gap: 0.45rem;
           display: flex;
+          min-width: 0;
+          position: relative;
         }
         .form-row {
           grid-template-columns: 1fr 1fr;
@@ -586,8 +771,8 @@ export default function Booking() {
           color: var(--text-main);
           font-family: var(--font-desc);
           transition: var(--transition-fast);
-          background: rgba(7, 9, 14, 0.75);
-          border: 1px solid rgba(255, 168, 82, 0.18);
+          background: #0d111b;
+          border: 1px solid rgba(255, 255, 255, 0.12);
           border-radius: 8px;
           padding: 0.85rem 1.1rem;
           font-size: 0.9rem;
@@ -604,9 +789,9 @@ export default function Booking() {
         .form-select:focus,
         .form-textarea:focus {
           border-color: var(--accent-peach);
-          background: rgba(7, 9, 14, 0.95);
+          background: #0d111b;
           outline: none;
-          box-shadow: 0 0 15px rgba(255, 168, 82, 0.2);
+          box-shadow: none;
         }
         .form-input::placeholder,
         .form-textarea::placeholder {
@@ -615,6 +800,149 @@ export default function Booking() {
         .form-select option {
           background-color: var(--bg-storm-dark);
           color: var(--text-main);
+        }
+        /* Custom Theme-Matched Luxury Dropdown (never overflows on mobile) */
+        .luxury-select-wrap {
+          position: relative;
+          width: 100%;
+          min-width: 0;
+        }
+        .luxury-select-wrap.is-open {
+          z-index: 60;
+        }
+        .luxury-select-trigger {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.75rem;
+          background: #0d111b;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          border-radius: 8px;
+          padding: 0.85rem 1.05rem;
+          color: var(--text-main);
+          font-family: var(--font-desc);
+          font-size: 0.9rem;
+          font-weight: 500;
+          text-align: left;
+          cursor: pointer;
+          box-shadow: none !important;
+          transition: border-color 0.2s ease, background-color 0.2s ease;
+        }
+        @media (max-width: 768px) {
+          .luxury-select-trigger {
+            font-size: 16px;
+            padding: 0.85rem 1rem;
+          }
+        }
+        .luxury-select-trigger:hover {
+          border-color: rgba(255, 168, 82, 0.45);
+        }
+        .luxury-select-wrap.is-open .luxury-select-trigger,
+        .luxury-select-trigger:focus-visible {
+          border-color: var(--accent-peach);
+          outline: none;
+        }
+        .luxury-select-value {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          min-width: 0;
+          flex: 1;
+        }
+        .luxury-select-chevron {
+          color: var(--accent-peach);
+          flex-shrink: 0;
+          transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .luxury-select-wrap.is-open .luxury-select-chevron {
+          transform: rotate(180deg);
+        }
+        .luxury-select-menu {
+          position: absolute;
+          top: calc(100% + 6px);
+          left: 0;
+          right: 0;
+          width: 100%;
+          list-style: none;
+          margin: 0;
+          padding: 0.35rem;
+          background: #111622;
+          border: 1px solid rgba(255, 168, 82, 0.38);
+          border-radius: 10px;
+          max-height: 280px;
+          overflow-y: auto;
+          z-index: 65;
+          box-shadow: none !important;
+          animation: luxuryDropdownIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes luxuryDropdownIn {
+          from {
+            opacity: 0;
+            transform: translateY(-6px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        .luxury-select-menu li + li {
+          margin-top: 2px;
+        }
+        .luxury-select-option {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.75rem;
+          padding: 0.7rem 0.85rem;
+          background: transparent;
+          border: none;
+          border-radius: 7px;
+          text-align: left;
+          cursor: pointer;
+          color: var(--text-main);
+          box-shadow: none !important;
+          transition: background-color 0.16s ease, color 0.16s ease;
+        }
+        .luxury-select-option:hover,
+        .luxury-select-option:focus-visible {
+          background: rgba(255, 255, 255, 0.06);
+          outline: none;
+        }
+        .luxury-select-option.is-selected {
+          background: rgba(255, 168, 82, 0.12);
+        }
+        .luxury-option-text {
+          display: flex;
+          flex-direction: column;
+          gap: 0.15rem;
+          min-width: 0;
+          flex: 1;
+        }
+        .luxury-option-label {
+          font-family: var(--font-desc);
+          font-size: 0.88rem;
+          font-weight: 600;
+          line-height: 1.3;
+          white-space: normal;
+          word-break: break-word;
+          color: var(--text-main);
+        }
+        .luxury-select-option.is-selected .luxury-option-label {
+          color: var(--accent-peach);
+        }
+        .luxury-option-sub {
+          font-family: var(--font-desc);
+          font-size: 0.72rem;
+          line-height: 1.3;
+          color: #94a3b8;
+          white-space: normal;
+          word-break: break-word;
+        }
+        .luxury-option-check {
+          color: var(--accent-peach);
+          flex-shrink: 0;
         }
         .form-submit-btn {
           width: 100%;

@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 // https://astro.build/config
 export default defineConfig({
+  site: "https://zeus-tattoo.vercel.app",
   integrations: [react()],
   compressHTML: true,
   prefetch: {
