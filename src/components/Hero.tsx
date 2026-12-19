@@ -633,13 +633,18 @@ export default function Hero({ onOpenBooking }: HeroProps) {
           backface-visibility: hidden;
         }
 
-        /* Cinema Atmospheric Depth overlay (replaces expensive live CSS filter on video) */
+        /* Subtle edge vignette only (leaves video crystal-clear, sharp & accurate — zero muddy fog) */
         .hero-cinema-aura {
           position: absolute;
           inset: 0;
           z-index: 2;
           pointer-events: none;
-          background: rgba(13, 17, 27, 0.36);
+          background: radial-gradient(
+            ellipse at center,
+            rgba(13, 17, 27, 0.04) 0%,
+            rgba(13, 17, 27, 0.14) 65%,
+            rgba(13, 17, 27, 0.42) 100%
+          );
         }
 
         .hero-top-scrim {
