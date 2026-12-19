@@ -379,13 +379,6 @@ export default function Booking() {
                   key={branch.id}
                   onClick={() => setActiveBranchIndex(idx)}
                   className={`atelier-card ${isSelected ? "is-active-branch" : ""}`}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      setActiveBranchIndex(idx);
-                    }
-                  }}
                 >
                   <div className="atelier-card-header">
                     <span className="atelier-card-num">0{idx + 1}</span>
@@ -617,7 +610,7 @@ export default function Booking() {
         }
         .form-input::placeholder,
         .form-textarea::placeholder {
-          color: rgba(248, 250, 252, 0.35);
+          color: rgba(248, 250, 252, 0.52);
         }
         .form-select option {
           background-color: var(--bg-storm-dark);
@@ -737,7 +730,7 @@ export default function Booking() {
           padding: 0.75rem 1.4rem;
           background: transparent;
           border: none;
-          color: rgba(255, 255, 255, 0.45);
+          color: rgba(255, 255, 255, 0.68);
           font-family: var(--font-body);
           font-size: 0.75rem;
           font-weight: 700;
@@ -843,7 +836,7 @@ export default function Booking() {
           font-size: 0.65rem;
           font-weight: 700;
           letter-spacing: 0.18em;
-          color: rgba(255, 255, 255, 0.35);
+          color: rgba(255, 255, 255, 0.68);
           text-transform: uppercase;
         }
 
@@ -879,7 +872,7 @@ export default function Booking() {
           font-size: 0.68rem;
           font-weight: 700;
           letter-spacing: 0.14em;
-          color: rgba(255, 255, 255, 0.4);
+          color: rgba(255, 255, 255, 0.68);
           text-transform: uppercase;
         }
 
@@ -959,7 +952,7 @@ export default function Booking() {
           font-size: 0.68rem;
           font-weight: 700;
           letter-spacing: 0.15em;
-          color: rgba(255, 255, 255, 0.45);
+          color: rgba(255, 255, 255, 0.68);
         }
 
         .atelier-map-open-link {

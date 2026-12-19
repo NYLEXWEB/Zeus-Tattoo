@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 const MapPinIcon = ({ size = 16 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>
@@ -14,38 +14,12 @@ const ArrowUpIcon = ({ size = 14 }: { size?: number }) => (
 );
 
 export default function Footer() {
-  const [istTime, setIstTime] = useState<string>("");
-  const [isOpenToday, setIsOpenToday] = useState<boolean>(true);
-
-  // Live Kerala/IST Clock & Studio Open Status
-  useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      // Format IST Time
-      const timeStr = now.toLocaleTimeString("en-IN", {
-        timeZone: "Asia/Kolkata",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: true,
-      });
-      setIstTime(timeStr);
-
-      // Check day of week in IST (Monday is closed)
-      const dayStr = now.toLocaleDateString("en-US", {
-        timeZone: "Asia/Kolkata",
-        weekday: "short",
-      });
-      setIsOpenToday(dayStr !== "Mon");
-    };
-
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
   const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (window.__lenis) {
+      window.__lenis.scrollTo(0, { duration: 1.0 });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   return (
@@ -69,6 +43,10 @@ export default function Footer() {
                   src="/assets/logo.png"
                   alt="Zeus Tattoo Logo"
                   className="brand-logo-img"
+                  width={38}
+                  height={38}
+                  loading="lazy"
+                  decoding="async"
                 />
                 
               </div>
@@ -329,14 +307,14 @@ export default function Footer() {
 
         .footer-grid {
           display: grid;
-          grid-template-columns: 2fr 1fr 1fr 1.35fr;
+          grid-template-columns: 1.8fr 1fr 1fr;
           gap: 3.5rem;
           margin-bottom: 3.5rem;
         }
 
         @media (max-width: 1200px) {
           .footer-grid {
-            grid-template-columns: 1.5fr 1fr 1fr 1.2fr;
+            grid-template-columns: 1.5fr 1fr 1fr;
             gap: 2.5rem;
           }
         }

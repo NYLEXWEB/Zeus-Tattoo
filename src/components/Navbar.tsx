@@ -107,11 +107,13 @@ export default function Header({ onOpenBooking }: HeaderProps) {
             src="/assets/logo.png"
             alt="Zeus Tattoo Logo"
             className="logo-img"
+            width={40}
+            height={34}
           />
           <span className="logo-text">Zeus Tattoo</span>
         </a>
 
-        <nav className="nav-menu">
+        <nav className="nav-menu" aria-label="Main navigation">
           <a
             href="#home"
             onClick={(e) => handleNavClick(e, "#home")}
@@ -128,7 +130,7 @@ export default function Header({ onOpenBooking }: HeaderProps) {
           </a>
           <a
             href="#brand"
-            onClick={(e) => handleNavClick(e, "#craftsmanship")}
+            onClick={(e) => handleNavClick(e, "#brand")}
             className="nav-link"
           >Emblem</a>
           <a
@@ -232,6 +234,8 @@ export default function Header({ onOpenBooking }: HeaderProps) {
               src="/assets/logo.png"
               alt="Zeus Tattoo Logo"
               className="mobile-brand-img"
+              width={32}
+              height={27}
             />
             <span className="mobile-brand-name">Zeus Tattoo</span>
           </a>
@@ -276,7 +280,7 @@ export default function Header({ onOpenBooking }: HeaderProps) {
           <a
             href="#brand"
             className="mobile-nav-link"
-            onClick={(e) => handleNavClick(e, "#craftsmanship")}
+            onClick={(e) => handleNavClick(e, "#brand")}
           >Emblem</a>
           <a
             href="#services"

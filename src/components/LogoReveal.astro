@@ -324,10 +324,21 @@
       hoverTY = 0;
     };
 
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
     const onResize = () => {
       fitCamera();
       if (reduceMotion || !rafId) renderOnce();
     };
+
+    // Zero-Lag Guide Technique 5: Keep cached bounds synced via ResizeObserver (zero reflow in pointermove)
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            if (resizeTimer) clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(onResize, 60);
+          })
+        : undefined;
+    resizeObserver?.observe(stage);
 
     stage.addEventListener('pointerdown', onPointerDown);
     stage.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -487,6 +498,8 @@
       dispose: () => {
         disposed = true;
         if (rafId) cancelAnimationFrame(rafId);
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeObserver?.disconnect();
         observer.disconnect();
         stage.removeEventListener('pointerdown', onPointerDown);
         stage.removeEventListener('pointermove', onPointerMove);
@@ -502,13 +515,51 @@
     };
   };
 
+  let initStarted = false;
+  let lazyObserver: IntersectionObserver | undefined;
+
+  const scheduleInitLogoReveal = () => {
+    const section = document.getElementById('brand');
+    if (!section || initStarted) return;
+
+    // Defer heavy Three.js WebGL + PMREM shader compile until section approaches viewport
+    // (cuts initial Lighthouse TBT dramatically while playing the exact same 3D intro reveal!)
+    if ('IntersectionObserver' in window) {
+      lazyObserver?.disconnect();
+      lazyObserver = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            lazyObserver?.disconnect();
+            lazyObserver = undefined;
+            if (!initStarted) {
+              initStarted = true;
+              initLogoReveal3D();
+            }
+          }
+        },
+        { rootMargin: '600px 0px' },
+      );
+      lazyObserver.observe(section);
+    } else {
+      initStarted = true;
+      initLogoReveal3D();
+    }
+  };
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => initLogoReveal3D(), { once: true });
+    document.addEventListener('DOMContentLoaded', scheduleInitLogoReveal, { once: true });
   } else {
-    initLogoReveal3D();
+    scheduleInitLogoReveal();
   }
-  document.addEventListener('astro:before-swap', () => activeRuntime?.dispose());
-  document.addEventListener('astro:page-load', () => initLogoReveal3D());
+  document.addEventListener('astro:before-swap', () => {
+    lazyObserver?.disconnect();
+    lazyObserver = undefined;
+    initStarted = false;
+    activeRuntime?.dispose();
+  });
+  document.addEventListener('astro:page-load', () => {
+    if (!initStarted) scheduleInitLogoReveal();
+  });
 </script>
 
 <style>

@@ -29,22 +29,22 @@ const portfolioItems: PortfolioItem[] = [
   {
     id: 2,
     title: "Jesus Christ Realism Portrait",
-    image: "/assets/tattoo-jesus.png",
+    image: "/assets/tattoo-jesus.webp",
   },
   {
     id: 3,
     title: "Watercolor Paper Boat",
-    image: "/assets/tattoo-boat.png",
+    image: "/assets/tattoo-boat.webp",
   },
   {
     id: 4,
     title: "Fine-line Floral & Butterfly",
-    image: "/assets/tattoo-flowers.png",
+    image: "/assets/tattoo-flowers.webp",
   },
   {
     id: 5,
     title: "Minimalist Roman Numerals",
-    image: "/assets/tattoo-date.png",
+    image: "/assets/tattoo-date.webp",
   },
   {
     id: 6,
@@ -130,15 +130,18 @@ export default function Gallery() {
     return () => clearInterval(timer);
   }, [isInView, isHovered, handleNext]);
 
-  // Keyboard navigation
+  // Keyboard navigation (only active when gallery is visible and not typing in an input)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isInView) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "ArrowLeft") handlePrev();
       if (e.key === "ArrowRight") handleNext();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleNext, handlePrev]);
+  }, [isInView, handleNext, handlePrev]);
 
   // Touch swipe handlers
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -296,7 +299,8 @@ export default function Gallery() {
                         src={item.image}
                         alt={item.title}
                         className="card-artwork-img"
-                        loading={idx <= 2 ? "eager" : "lazy"}
+                        loading={idx <= 1 ? "eager" : "lazy"}
+                        decoding="async"
                       />
 
                       {/* Behind scrim for non-center cards for natural depth perception */}

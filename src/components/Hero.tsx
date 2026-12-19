@@ -501,10 +501,16 @@ export default function Hero({ onOpenBooking }: HeroProps) {
               {/* Luxury Studio Eyebrow */}
               <span className="hero-eyebrow font-serif">{slide.eyebrow}</span>
 
-              {/* Single Monumental Luxury Word */}
-              <h1 className="hero-single-word font-serif">
-                {slide.word}
-              </h1>
+              {/* Single Monumental Luxury Word (single semantic h1 for SEO/a11y) */}
+              {idx === 0 ? (
+                <h1 className="hero-single-word font-serif">
+                  {slide.word}
+                </h1>
+              ) : (
+                <h2 className="hero-single-word font-serif">
+                  {slide.word}
+                </h2>
+              )}
 
               {/* Solid Gold Luxury Button */}
               <div className="hero-button-wrap">

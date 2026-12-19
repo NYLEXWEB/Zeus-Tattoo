@@ -212,7 +212,7 @@ export default function Studio() {
                     onClick={() => {
                       stopAutoPlay();
                       setCurrentIndex(idx);
-                      startAutoPlay();
+                      if (isInView && !isHovered) startAutoPlay();
                     }}
                     onMouseEnter={() => setHoveredCard(idx)}
                     onMouseLeave={() => setHoveredCard(null)}
@@ -234,6 +234,8 @@ export default function Studio() {
                         src={img.src}
                         alt={img.alt}
                         className="fan-card-img"
+                        loading="lazy"
+                        decoding="async"
                       />
                     </div>
                   </div>

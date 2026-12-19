@@ -3,19 +3,19 @@
 import React, { useRef, useState, useEffect, useCallback } from "react";
 
 const ChevronLeftIcon = ({ size = 20 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="m15 18-6-6 6-6" />
   </svg>
 );
 
 const ChevronRightIcon = ({ size = 20 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="m9 18 6-6-6-6" />
   </svg>
 );
 
 const ArrowRightIcon = ({ size = 14 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M5 12h14M12 5l7 7-7 7" />
   </svg>
 );
@@ -82,31 +82,33 @@ export const residentArtists: ArtistItemData[] = [
   },
 ];
 
-// Duplicate list to create a seamless 8-card 3D circular revolving ring (45 deg apart)
+// Duplicate list to create a seamless 10-card 3D circular revolving ring (36 deg apart)
 const ringCards = [
   ...residentArtists.map((a, i) => ({ ...a, ringKey: `${a.id}-a-${i}`, origIdx: i })),
   ...residentArtists.map((a, i) => ({ ...a, ringKey: `${a.id}-b-${i}`, origIdx: i })),
 ];
 
-const CARD_COUNT = ringCards.length; // 8
-const ANGLE_STEP = 360 / CARD_COUNT; // 45 degrees
+const CARD_COUNT = ringCards.length;
+const ANGLE_STEP = 360 / CARD_COUNT;
 
 export default function Artists({ onOpenBooking }: ArtistsProps) {
-  const [rotationAngle, setRotationAngle] = useState(0);
-  const [isHovered, setIsHovered] = useState(false);
+  const [activeArtistIndex, setActiveArtistIndex] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const [isInView, setIsInView] = useState(true);
-  const [windowWidth, setWindowWidth] = useState(1200);
 
   const angleRef = useRef(0);
   const targetAngleRef = useRef(0);
   const rafIdRef = useRef<number | null>(null);
-  const sectionRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const btnRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const normAnglesRef = useRef<number[]>(new Array(CARD_COUNT).fill(0));
+  const activeIdxRef = useRef(0);
+  const metricsRef = useRef({ isMobile: false, radiusX: 372, radiusZ: 230 });
 
-  // Synchronous status refs for zero-jitter continuous RAF loop
+  // Synchronous status refs for zero-jitter, zero-re-render RAF loop
   const isHoveredRef = useRef(false);
   const isDraggingRef = useRef(false);
-  const isInViewRef = useRef(true);
+  const isInViewRef = useRef(false);
 
   // Drag tracking
   const dragStartX = useRef<number>(0);
@@ -114,93 +116,162 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
   const isPointerDown = useRef<boolean>(false);
   const dragMoved = useRef<boolean>(false);
 
-  // Track responsive radii
-  useEffect(() => {
-    const handleResize = () => setWindowWidth(window.innerWidth);
-    handleResize();
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+  // Direct DOM transform updater — EXACT same 3D ring math, ZERO React re-renders per frame!
+  const applyTransforms = useCallback((angle: number) => {
+    const { isMobile, radiusX, radiusZ } = metricsRef.current;
+    let closestNorm = Infinity;
+    let nextActiveOrig = 0;
+
+    for (let index = 0; index < CARD_COUNT; index++) {
+      const cardEl = cardRefs.current[index];
+      if (!cardEl) continue;
+
+      const rawAngle = (angle + index * ANGLE_STEP) % 360;
+      const normAngle = ((((rawAngle + 180) % 360) + 360) % 360) - 180;
+      normAnglesRef.current[index] = normAngle;
+
+      if (Math.abs(normAngle) < closestNorm) {
+        closestNorm = Math.abs(normAngle);
+        nextActiveOrig = ringCards[index].origIdx;
+      }
+
+      const rad = (normAngle * Math.PI) / 180;
+      const x = Math.sin(rad) * radiusX;
+      const z = (Math.cos(rad) - 1) * radiusZ;
+      const y = (1 - Math.cos(rad)) * (isMobile ? 8 : 14);
+
+      const cosNorm = (Math.cos(rad) + 1) / 2;
+      const scale = isMobile
+        ? 0.74 + 0.3 * cosNorm
+        : 0.76 + 0.32 * cosNorm;
+      const opacity = 0.28 + 0.72 * Math.pow(cosNorm, 1.4);
+      const zIndex = Math.round(cosNorm * 30);
+      const rotateY = -Math.sin(rad) * 26;
+
+      const isFrontCard = Math.abs(normAngle) < 22.5;
+
+      cardEl.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotateY(${rotateY.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+      cardEl.style.opacity = opacity.toFixed(3);
+      cardEl.style.zIndex = String(zIndex);
+
+      if (isFrontCard) {
+        if (!cardEl.classList.contains("is-front-center")) {
+          cardEl.classList.add("is-front-center");
+          cardEl.classList.remove("is-revolving-side");
+          btnRefs.current[index]?.classList.add("btn-active-front");
+        }
+      } else {
+        if (!cardEl.classList.contains("is-revolving-side")) {
+          cardEl.classList.add("is-revolving-side");
+          cardEl.classList.remove("is-front-center");
+          btnRefs.current[index]?.classList.remove("btn-active-front");
+        }
+      }
+    }
+
+    if (nextActiveOrig !== activeIdxRef.current) {
+      activeIdxRef.current = nextActiveOrig;
+      setActiveArtistIndex(nextActiveOrig);
+    }
   }, []);
 
-  // Responsive 3D circle radii with balanced symmetrical margins
-  const isMobile = windowWidth < 640;
-  const isTablet = windowWidth >= 640 && windowWidth < 1024;
-  const radiusX = isMobile
-    ? Math.min(windowWidth * 0.38, 160)
-    : isTablet
-      ? Math.min(windowWidth * 0.33, 340)
-      : Math.min(windowWidth * 0.31, 440);
-  const radiusZ = isMobile ? 130 : isTablet ? 190 : 230;
+  // Track responsive radii
+  useEffect(() => {
+    const updateMetrics = () => {
+      const w = window.innerWidth;
+      const isMobile = w < 640;
+      const isTablet = w >= 640 && w < 1024;
+      metricsRef.current = {
+        isMobile,
+        radiusX: isMobile
+          ? Math.min(w * 0.38, 160)
+          : isTablet
+            ? Math.min(w * 0.33, 340)
+            : Math.min(w * 0.31, 440),
+        radiusZ: isMobile ? 130 : isTablet ? 190 : 230,
+      };
+      applyTransforms(angleRef.current);
+    };
+    updateMetrics();
+    window.addEventListener("resize", updateMetrics, { passive: true });
+    return () => window.removeEventListener("resize", updateMetrics);
+  }, [applyTransforms]);
 
-  // Viewport intersection observer to track visibility
+  // Viewport intersection observer — pauses RAF completely when scrolled offscreen (0% idle GPU/CPU)
   useEffect(() => {
     const el = sectionRef.current;
     if (!el) return;
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        setIsInView(entry.isIntersecting);
-        isInViewRef.current = entry.isIntersecting;
-      },
-      { rootMargin: "150px" }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  // High performance continuous smooth slow auto-scroll to the left
-  useEffect(() => {
     let lastTime = performance.now();
 
     const animate = (now: number) => {
-      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      if (!isInViewRef.current) {
+        rafIdRef.current = null;
+        return;
+      }
+
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
 
       const isPaused =
         isHoveredRef.current ||
         isDraggingRef.current ||
-        isPointerDown.current ||
-        !isInViewRef.current;
+        isPointerDown.current;
 
       if (!isPaused) {
-        // Continuous, gentle, slow glide to the left (~7.5 deg/sec, no interval stops)
+        // Exact same gentle continuous slow glide to the left (~7.5 deg/sec)
         const ROTATION_SPEED = 7.5;
         targetAngleRef.current -= ROTATION_SPEED * dt;
         angleRef.current = targetAngleRef.current;
-        setRotationAngle(angleRef.current);
+        applyTransforms(angleRef.current);
       } else {
-        // When hovered, dragged, or stepped via controls, smoothly lerp to target
+        // Smooth lerp to target when hovered, dragged, or stepped via controls
         const diff = targetAngleRef.current - angleRef.current;
         if (Math.abs(diff) > 0.02) {
-          angleRef.current += diff * 0.12;
-          setRotationAngle(angleRef.current);
+          const alpha = 1 - Math.exp(-dt * 8);
+          angleRef.current += diff * alpha;
+          applyTransforms(angleRef.current);
         } else if (angleRef.current !== targetAngleRef.current) {
           angleRef.current = targetAngleRef.current;
-          setRotationAngle(angleRef.current);
+          applyTransforms(angleRef.current);
         }
       }
 
       rafIdRef.current = requestAnimationFrame(animate);
     };
 
-    rafIdRef.current = requestAnimationFrame(animate);
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isInViewRef.current = entry.isIntersecting;
+        if (entry.isIntersecting && rafIdRef.current === null) {
+          lastTime = performance.now();
+          rafIdRef.current = requestAnimationFrame(animate);
+        } else if (!entry.isIntersecting && rafIdRef.current !== null) {
+          cancelAnimationFrame(rafIdRef.current);
+          rafIdRef.current = null;
+        }
+      },
+      { rootMargin: "150px" }
+    );
+
+    observer.observe(el);
 
     return () => {
-      if (rafIdRef.current) {
+      observer.disconnect();
+      if (rafIdRef.current !== null) {
         cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
     };
-  }, []);
+  }, [applyTransforms]);
 
-  // Navigate to previous card (centers previous card)
+  // Navigate to previous card
   const handlePrev = useCallback(() => {
     const currentRounded = Math.round(targetAngleRef.current / ANGLE_STEP) * ANGLE_STEP;
     targetAngleRef.current = currentRounded + ANGLE_STEP;
   }, []);
 
-  // Navigate to next card (centers next card)
+  // Navigate to next card
   const handleNext = useCallback(() => {
     const currentRounded = Math.round(targetAngleRef.current / ANGLE_STEP) * ANGLE_STEP;
     targetAngleRef.current = currentRounded - ANGLE_STEP;
@@ -226,12 +297,10 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
   }, []);
 
   // Rotate specific card directly to front center on click
-  const handleCardClick = (normAngle: number, e: React.MouseEvent) => {
+  const handleCardClick = (index: number, e: React.MouseEvent) => {
     if (dragMoved.current) return;
-
-    if (Math.abs(normAngle) < 14) {
-      return;
-    }
+    const normAngle = normAnglesRef.current[index] || 0;
+    if (Math.abs(normAngle) < 14) return;
 
     e.preventDefault();
     const currentRounded = Math.round(targetAngleRef.current / ANGLE_STEP) * ANGLE_STEP;
@@ -255,7 +324,7 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
       isDraggingRef.current = true;
       setIsDragging(true);
     }
-    const sensitivity = isMobile ? 0.32 : 0.24;
+    const sensitivity = metricsRef.current.isMobile ? 0.32 : 0.24;
     targetAngleRef.current = dragStartAngle.current + diff * sensitivity;
   };
 
@@ -268,32 +337,13 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
     }
   };
 
-  // Identify currently active front-most artist for indicator pills
-  let closestNorm = Infinity;
-  let activeArtistIndex = 0;
-
-  ringCards.forEach((item, index) => {
-    const cardBaseAngle = (rotationAngle + index * ANGLE_STEP) % 360;
-    const norm = ((((cardBaseAngle + 180) % 360) + 360) % 360) - 180;
-    if (Math.abs(norm) < closestNorm) {
-      closestNorm = Math.abs(norm);
-      activeArtistIndex = item.origIdx;
-    }
-  });
-
   return (
     <section id="artists" ref={sectionRef} className="artists-revolving-section">
-
-
-      <div className="container ">
-        {/* Section Header */}
+      <div className="container">
         <div className="section-title-wrapper">
-          <span className="section-subtitle">
-            MASTERS OF THE CRAFT
-          </span>
+          <span className="section-subtitle">MASTERS OF THE CRAFT</span>
           <h2 className="section-title">MEET OUR ARTISTS</h2>
           <br />
-
         </div>
       </div>
 
@@ -301,7 +351,7 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
       <div
         className="carousel-3d-stage"
         onMouseLeave={() => {
-          setIsHovered(false);
+          isHoveredRef.current = false;
           handlePointerUp();
         }}
         onMouseDown={(e) => handlePointerDown(e.clientX)}
@@ -312,101 +362,69 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
         onTouchEnd={handlePointerUp}
         style={{ cursor: isDragging ? "grabbing" : "default" }}
       >
-        {/* Ambient Center Glow */}
-        <div className="carousel-ambient-spotlight" />
-
-        {/* 3D Circular Turntable */}
         <div className="carousel-3d-turntable">
-          {ringCards.map((artist, index) => {
-            // Normalized angle in range [-180, 180] deg
-            const rawAngle = (rotationAngle + index * ANGLE_STEP) % 360;
-            const normAngle = ((((rawAngle + 180) % 360) + 360) % 360) - 180;
-            const rad = (normAngle * Math.PI) / 180;
+          {ringCards.map((artist, index) => (
+            <div
+              key={artist.ringKey}
+              ref={(el) => {
+                cardRefs.current[index] = el;
+              }}
+              onClick={(e) => handleCardClick(index, e)}
+              onMouseEnter={() => {
+                isHoveredRef.current = true;
+              }}
+              onMouseLeave={() => {
+                isHoveredRef.current = false;
+              }}
+              className={`artist-3d-card ${index === 0 ? "is-front-center" : "is-revolving-side"}`}
+            >
+              <div className="artist-card-inner">
+                <div className="artist-image-box">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={artist.image}
+                    alt={artist.name}
+                    className="artist-portrait-img"
+                    loading="lazy"
+                    decoding="async"
+                    draggable={false}
+                  />
+                  <div className="artist-img-vignette" />
+                </div>
 
-            // 3D elliptical coordinates: right (+X) to left (-X) revolving cylinder
-            const x = Math.sin(rad) * radiusX;
-            const z = (Math.cos(rad) - 1) * radiusZ;
-            const y = (1 - Math.cos(rad)) * (isMobile ? 8 : 14);
+                <div className="artist-details-box">
+                  <span className="artist-role-label">{artist.role}</span>
+                  <h3 className="artist-name-title">{artist.name}</h3>
 
-            // Dynamic 3D rotation, scaling, and depth fog
-            const cosNorm = (Math.cos(rad) + 1) / 2; // 1 at front (0 deg), 0 at back (180 deg)
-            const scale = isMobile
-              ? 0.74 + 0.3 * cosNorm
-              : 0.76 + 0.32 * cosNorm;
-            const opacity = 0.28 + 0.72 * Math.pow(cosNorm, 1.4);
-            const zIndex = Math.round(cosNorm * 30);
-            const rotateY = -Math.sin(rad) * 26; // degrees curved inward facing viewer
-
-            const isFrontCard = Math.abs(normAngle) < 22.5;
-
-            return (
-              <div
-                key={artist.ringKey}
-                onClick={(e) => handleCardClick(normAngle, e)}
-                onMouseEnter={() => {
-                  isHoveredRef.current = true;
-                  setIsHovered(true);
-                }}
-                onMouseLeave={() => {
-                  isHoveredRef.current = false;
-                  setIsHovered(false);
-                }}
-                style={{
-                  transform: `translate3d(${x}px, ${y}px, ${z}px) rotateY(${rotateY}deg) scale(${scale})`,
-                  opacity,
-                  zIndex,
-                }}
-                className={`artist-3d-card ${isFrontCard ? "is-front-center" : "is-revolving-side"}`}
-              >
-                {/* Artwork Framing */}
-                <div className="artist-card-inner">
-                  {/* Image Container */}
-                  <div className="artist-image-box">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={artist.image}
-                      alt={artist.name}
-                      className="artist-portrait-img"
-                      loading="eager"
-                      draggable={false}
-                    />
-                    <div className="artist-img-vignette" />
-
-
+                  <div className="artist-style-pill">
+                    <span>{artist.experience}</span>
                   </div>
 
-                  {/* Information Panel */}
-                  <div className="artist-details-box">
-                    <span className="artist-role-label">{artist.role}</span>
-                    <h3 className="artist-name-title">{artist.name}</h3>
+                  <p className="artist-bio-text">{artist.description}</p>
 
-                    <div className="artist-style-pill">
-                      <span>{artist.experience}</span>
-                    </div>
-
-                    <p className="artist-bio-text">{artist.description}</p>
-
-                    <div className="artist-card-action">
-                      <a
-                        href="#booking"
-                        onClick={(e) => {
-                          if (onOpenBooking) {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onOpenBooking();
-                          }
-                        }}
-                        className={`artist-consult-btn ${isFrontCard ? "btn-active-front" : ""}`}
-                      >
-                        <span>Book With {artist.name.split(" ")[0]}</span>
-                        <ArrowRightIcon size={14} />
-                      </a>
-                    </div>
+                  <div className="artist-card-action">
+                    <a
+                      ref={(el) => {
+                        btnRefs.current[index] = el;
+                      }}
+                      href="#booking"
+                      onClick={(e) => {
+                        if (onOpenBooking) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onOpenBooking();
+                        }
+                      }}
+                      className={`artist-consult-btn ${index === 0 ? "btn-active-front" : ""}`}
+                    >
+                      <span>Book With {artist.name.split(" ")[0]}</span>
+                      <ArrowRightIcon size={14} />
+                    </a>
                   </div>
                 </div>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </div>
 
@@ -420,10 +438,13 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           <ChevronLeftIcon size={20} />
         </button>
 
-        <div className="artist-dots-container">
+        <div className="artist-dots-container" role="tablist" aria-label="Select artist">
           {residentArtists.map((artist, idx) => (
             <button
               key={artist.id}
+              type="button"
+              role="tab"
+              aria-selected={activeArtistIndex === idx}
               onClick={() => handleSelectArtist(idx)}
               className={`artist-dot-pill ${activeArtistIndex === idx ? "dot-active" : ""}`}
             >
@@ -445,10 +466,9 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
         __html: `
         .artists-revolving-section {
           background-color: #0d111b;
-          padding: 6rem 0 7rem;
+          padding: 6rem 0 2rem;
           position: relative;
           overflow: hidden;
-          padding-bottom: 2px;
         }
 
         .artists-header-container {
@@ -456,12 +476,6 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           z-index: 20;
           margin-bottom: 2rem;
           text-align: center;
-        }
-
-        .sparkle-gold {
-          color: var(--accent-peach);
-          margin-right: 0.4rem;
-          display: inline-block;
         }
 
         /* 3D Perspective Stage */
@@ -489,25 +503,7 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           }
         }
 
-        .carousel-ambient-spotlight {
-          position: absolute;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -50%);
-          width: 480px;
-          height: 480px;
-          border-radius: 50%;
-          background: radial-gradient(
-            circle,
-            rgba(255, 168, 82, 0.12) 0%,
-            rgba(255, 168, 82, 0.03) 45%,
-            transparent 70%
-          );
-          pointer-events: none;
-          z-index: 1;
-        }
-
-        /* Revolving Turntable Ring - Pinned strictly to viewport horizontal & vertical 50% center */
+        /* Revolving Turntable Ring */
         .carousel-3d-turntable {
           position: absolute;
           top: 50%;
@@ -518,7 +514,7 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           display: block;
         }
 
-        /* 3D Artist Card - Exact geometric center anchor */
+        /* 3D Artist Card */
         .artist-3d-card {
           position: absolute;
           top: 0;
@@ -528,9 +524,10 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           margin-left: -160px;
           margin-top: -242px;
           transform-style: preserve-3d;
-          transition: border-color 0.4s ease, box-shadow 0.4s ease;
+          transition: border-color 0.4s ease;
           border-radius: 18px;
           will-change: transform, opacity;
+          backface-visibility: hidden;
         }
 
         @media (max-width: 640px) {
@@ -548,12 +545,12 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           height: 100%;
           border-radius: 18px;
           overflow: hidden;
-          background: linear-gradient(165deg, rgba(21, 29, 45, 0.85) 0%, rgba(7, 9, 14, 0.98) 100%);
-          border: 1px solid rgba(255, 168, 82, 0.18);
+          background: #111622;
+          border: 1px solid rgba(255, 255, 255, 0.08);
           display: flex;
           flex-direction: column;
-          box-shadow: 0 15px 35px rgba(0, 0, 0, 0.7);
-          transition: border-color 0.3s ease, box-shadow 0.3s ease;
+          box-shadow: none !important;
+          transition: border-color 0.3s ease;
         }
 
         /* Front Center Card Highlight */
@@ -563,8 +560,8 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
         }
 
         .artist-3d-card.is-front-center .artist-card-inner {
-          border-color: rgba(255, 168, 82, 0.65);
-          box-shadow: 0 0 30px rgba(255, 168, 82, 0.2), 0 20px 45px rgba(0, 0, 0, 0.9);
+          border-color: rgba(255, 168, 82, 0.5);
+          box-shadow: none !important;
         }
 
         .artist-3d-card.is-revolving-side .artist-card-inner {
@@ -589,7 +586,6 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           width: 100%;
           height: 52%;
           overflow: hidden;
-
         }
 
         .artist-portrait-img {
@@ -613,25 +609,6 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
             rgba(7, 9, 14, 0.5) 60%,
             rgba(7, 9, 14, 0.95) 100%
           );
-        }
-
-        .artist-pill-badge {
-          position: absolute;
-          top: 0.9rem;
-          left: 0.9rem;
-          background: rgba(7, 9, 14, 0.85);
-          border: 1px solid rgba(255, 168, 82, 0.35);
-          border-radius: 100px;
-          padding: 0.3rem 0.75rem;
-          display: inline-flex;
-          align-items: center;
-          gap: 0.35rem;
-          font-family: var(--font-headings);
-          font-size: 0.62rem;
-          font-weight: 700;
-          letter-spacing: 0.1em;
-          color: var(--accent-peach);
-          backdrop-filter: blur(8px);
         }
 
         /* Details Box */
@@ -685,6 +662,7 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           font-weight: 600;
           letter-spacing: 0.02em;
           margin-bottom: 0.6rem;
+          min-height: 1rem;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -744,23 +722,27 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           display: flex;
           align-items: center;
           justify-content: center;
-          gap: 1.25rem;
+          gap: 1rem;
           margin-top: 1.5rem;
+          padding: 0 1rem;
+          flex-wrap: nowrap;
         }
 
         .artist-nav-btn {
           width: 44px;
           height: 44px;
+          min-width: 44px;
           border-radius: 50%;
-          background: rgba(13, 17, 27, 0.9);
-          border: 1px solid rgba(255, 168, 82, 0.25);
+          background: #111622;
+          border: 1px solid rgba(255, 255, 255, 0.12);
           color: var(--accent-peach);
           display: flex;
           align-items: center;
           justify-content: center;
           cursor: pointer;
           transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-          box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+          box-shadow: none !important;
+          flex-shrink: 0;
         }
 
         .artist-nav-btn:hover {
@@ -774,12 +756,19 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
         .artist-dots-container {
           display: flex;
           align-items: center;
-          gap: 0.5rem;
-          background: rgba(13, 17, 27, 0.85);
-          border: 1px solid rgba(255, 168, 82, 0.15);
+          gap: 0.35rem;
+          background: #111622;
+          border: 1px solid rgba(255, 255, 255, 0.08);
           border-radius: 100px;
-          padding: 0.35rem 0.6rem;
-          backdrop-filter: blur(8px);
+          padding: 0.3rem 0.5rem;
+          max-width: calc(100vw - 130px);
+          overflow-x: auto;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+        }
+
+        .artist-dots-container::-webkit-scrollbar {
+          display: none;
         }
 
         .artist-dot-pill {
@@ -795,6 +784,8 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           text-transform: uppercase;
           color: var(--text-muted);
           transition: all 0.25s ease;
+          white-space: nowrap;
+          flex-shrink: 0;
         }
 
         .artist-dot-pill:hover {
@@ -805,6 +796,25 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
           background: rgba(255, 168, 82, 0.16);
           border-color: rgba(255, 168, 82, 0.4);
           color: var(--accent-peach);
+        }
+
+        @media (max-width: 640px) {
+          .carousel-controls-bar {
+            gap: 0.5rem;
+          }
+          .artist-nav-btn {
+            width: 38px;
+            height: 38px;
+            min-width: 38px;
+          }
+          .artist-dots-container {
+            max-width: calc(100vw - 110px);
+            padding: 0.25rem 0.35rem;
+          }
+          .artist-dot-pill {
+            padding: 0.3rem 0.6rem;
+            font-size: 0.62rem;
+          }
         }
       ` }} />
     </section>

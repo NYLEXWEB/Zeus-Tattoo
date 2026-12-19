@@ -11,13 +11,16 @@ const {
   description = "Experience world-class body art, custom tattoos, clinical-grade body piercings, and semi-permanent eyebrow microblading at Zeus Tattoo in Eerayil Kadavu, Kottayam. Safe, sterile, and bespoke skin illustrations.",
 } = Astro.props;
 
+const siteUrl = "https://zeus-tattoo.vercel.app/";
+const ogImageUrl = "https://zeus-tattoo.vercel.app/assets/about-us.jpg";
+
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "TattooParlor",
   "name": "Zeus Tattoo Kottayam",
-  "image": "https://zeus-tattoo.vercel.app/assets/about-us.jpg",
-  "@id": "https://zeus-tattoo.vercel.app/",
-  "url": "https://zeus-tattoo.vercel.app/",
+  "image": ogImageUrl,
+  "@id": siteUrl,
+  "url": siteUrl,
   "telephone": "+91 94951 86001",
   "priceRange": "₹₹",
   "aggregateRating": {
@@ -65,6 +68,7 @@ const jsonLd = {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d111b" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta
@@ -72,39 +76,85 @@ const jsonLd = {
       content="Zeus Tattoo Kottayam, Best Tattoo Studio Kottayam, Microblading Kottayam, Piercing Studio Kottayam, Custom Tattoo Kerala, Eerayil Kadavu, Tattoo Shop Kottayam"
     />
     <meta name="robots" content="index, follow" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="canonical" href={siteUrl} />
+    <link rel="icon" type="image/png" href="/assets/logo.png" />
+    <link rel="apple-touch-icon" href="/assets/logo.png" />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://www.instagram.com/zeustattooin/" />
+    <meta property="og:url" content={siteUrl} />
     <meta property="og:title" content="ZEUS TATTOO • Custom Tattoo & Body Artistry Studio" />
     <meta
       property="og:description"
       content="Premium custom tattoos, clinical piercings, and microblading near Manorama Junction, Eerayil Kadavu, Kottayam."
     />
+    <meta property="og:image" content={ogImageUrl} />
     <meta property="og:site_name" content="Zeus Tattoo Kottayam" />
 
     <!-- Twitter -->
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="ZEUS TATTOO • Custom Tattoo & Body Artistry Studio" />
     <meta
       name="twitter:description"
       content="Premium custom tattoos, clinical piercings, and microblading near Manorama Junction, Eerayil Kadavu, Kottayam."
     />
+    <meta name="twitter:image" content={ogImageUrl} />
 
-    <!-- Google Fonts Preconnect & Fonts -->
+    <!-- Preload critical above-the-fold assets for instant First Paint & LCP -->
+    <link rel="preload" as="image" href="/assets/logo.png" fetchpriority="high" />
+    <link
+      rel="preload"
+      as="image"
+      media="(min-width: 769px)"
+      href="/scrolling-video/desktop/poster.webp"
+      fetchpriority="high"
+    />
+    <link
+      rel="preload"
+      as="image"
+      media="(max-width: 768px)"
+      href="/scrolling-video/mobile/poster-portrait.webp"
+      fetchpriority="high"
+    />
+
+    <!-- Google Fonts Preconnect & Non-Blocking Load -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
+    />
+    <link
       href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
 
     <!-- JSON-LD Structured Schema -->
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   </head>
   <body>
     <slot />
+    <script>
+      import gsap from "gsap";
+      import ScrollTrigger from "gsap/ScrollTrigger";
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      // Zero-Lag Guide Technique 9: ViewTransitions memory-leak teardown
+      document.addEventListener("astro:before-swap", () => {
+        ScrollTrigger.killAll();
+        gsap.killTweensOf("*");
+        document.body.style.overflow = "";
+      });
+    </script>
   </body>
 </html>
-

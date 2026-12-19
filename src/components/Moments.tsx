@@ -57,6 +57,7 @@ export default function Moments() {
                         alt="Client reflecting by the studio glass window"
                         className="moment-img"
                         loading="lazy"
+                        decoding="async"
                       />
                     </div>
 
@@ -79,6 +80,7 @@ export default function Moments() {
                         alt="Artist sharing a joyful moment"
                         className="moment-img"
                         loading="lazy"
+                        decoding="async"
                       />
                     </div>
 

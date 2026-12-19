@@ -40,6 +40,7 @@ export default function About({ onOpenBooking }: AboutProps) {
                 alt="Tattoo Artist at work in Zeus Tattoo Studio"
                 className="about-img"
                 loading="lazy"
+                decoding="async"
               />
             </div>
           </div>
