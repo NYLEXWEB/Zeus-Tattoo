@@ -215,6 +215,17 @@ export default function Footer() {
             <p className="provenance-line">
               Neoclassical Illustration • Hospital-Grade Clinical Sterility • Kottayam
             </p>
+            <p className="credit-line">
+              Design and Developed by{" "}
+              <a
+                href="https://nylex.online"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nylex-credit-link"
+              >
+                NYLEX
+              </a>
+            </p>
           </div>
 
           <button
@@ -716,17 +727,26 @@ export default function Footer() {
         /* Archival Watermark */
         .archival-watermark {
           font-family: var(--font-headings);
-          font-size: clamp(2.5rem, 8vw, 6.5rem);
+          font-size: clamp(2rem, 8.5vw, 6.5rem);
           font-weight: 900;
-          letter-spacing: 0.2em;
+          letter-spacing: 0.16em;
           text-transform: uppercase;
           text-align: center;
-          color: transparent;
-          -webkit-text-stroke: 1px rgba(255, 168, 82, 0.08);
+          color: rgba(255, 168, 82, 0.08);
+          -webkit-text-stroke: 1.5px rgba(255, 168, 82, 0.36);
           pointer-events: none;
           user-select: none;
-          margin: 1.5rem 0 1rem;
-          line-height: 1;
+          margin: 1.75rem 0 1.25rem;
+          line-height: 1.05;
+          white-space: nowrap;
+        }
+
+        @media (max-width: 600px) {
+          .archival-watermark {
+            font-size: clamp(1.7rem, 9.5vw, 2.8rem);
+            letter-spacing: 0.1em;
+            -webkit-text-stroke: 1px rgba(255, 168, 82, 0.4);
+          }
         }
 
         /* Bottom Bar */
@@ -758,6 +778,29 @@ export default function Footer() {
           color: var(--text-muted);
           font-size: 0.72rem;
           letter-spacing: 0.04em;
+        }
+
+        .credit-line {
+          color: var(--text-muted);
+          font-size: 0.74rem;
+          letter-spacing: 0.05em;
+          margin-top: 0.25rem;
+        }
+
+        .nylex-credit-link {
+          color: var(--accent-peach);
+          font-family: var(--font-headings);
+          font-weight: 800;
+          letter-spacing: 0.12em;
+          text-decoration: none;
+          border-bottom: 1px solid rgba(255, 168, 82, 0.4);
+          padding-bottom: 1px;
+          transition: color 0.25s ease, border-color 0.25s ease;
+        }
+
+        .nylex-credit-link:hover {
+          color: #ffffff;
+          border-bottom-color: #ffffff;
         }
 
         /* Return to Top Button */
