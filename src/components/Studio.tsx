@@ -51,12 +51,23 @@ export default function Studio() {
   };
 
   useEffect(() => {
-    if (isInView && !isHovered) {
+    const onVisibility = () => {
+      if (document.hidden) {
+        stopAutoPlay();
+      } else if (isInView && !isHovered) {
+        startAutoPlay();
+      }
+    };
+    if (isInView && !isHovered && !document.hidden) {
       startAutoPlay();
     } else {
       stopAutoPlay();
     }
-    return () => stopAutoPlay();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      stopAutoPlay();
+    };
   }, [isInView, isHovered]);
 
   const handlePrev = () => {

@@ -15,7 +15,7 @@ const getVideoConfig = (mobile: boolean) => ({
   posterSrc: mobile
     ? "/scrolling-video/mobile/poster-portrait.webp"
     : "/scrolling-video/desktop/poster.webp",
-  expectedBytes: mobile ? 6048566 : 17478446,
+  expectedBytes: mobile ? 3982338 : 8998644,
   timeoutMs: mobile ? 3800 : 4500,
 });
 

@@ -205,7 +205,7 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
     let lastTime = performance.now();
 
     const animate = (now: number) => {
-      if (!isInViewRef.current) {
+      if (!isInViewRef.current || document.hidden) {
         rafIdRef.current = null;
         return;
       }
@@ -254,9 +254,21 @@ export default function Artists({ onOpenBooking }: ArtistsProps) {
       { rootMargin: "150px" }
     );
 
+    const onVisibilityChange = () => {
+      if (document.hidden && rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      } else if (!document.hidden && isInViewRef.current && rafIdRef.current === null) {
+        lastTime = performance.now();
+        rafIdRef.current = requestAnimationFrame(animate);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     observer.observe(el);
 
     return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       observer.disconnect();
       if (rafIdRef.current !== null) {
         cancelAnimationFrame(rafIdRef.current);

@@ -119,15 +119,29 @@ export default function Gallery() {
     );
   }, []);
 
-  // Auto-advance every 3 seconds only when in viewport and not hovered
+  // Auto-advance every 3 seconds only when in viewport, visible tab, and not hovered
   useEffect(() => {
     if (!isInView || isHovered) return;
 
-    const timer = setInterval(() => {
-      handleNext();
-    }, 3000);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer || document.hidden) return;
+      timer = setInterval(handleNext, 3000);
+    };
+    const stop = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    const onVisibility = () => (document.hidden ? stop() : start());
 
-    return () => clearInterval(timer);
+    start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [isInView, isHovered, handleNext]);
 
   // Keyboard navigation (only active when gallery is visible and not typing in an input)

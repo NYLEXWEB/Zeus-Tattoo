@@ -18,10 +18,7 @@
 </section>
 
 <script>
-  import * as THREE from 'three';
-  import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
-  import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-  import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+  import type * as THREE_TYPE from 'three';
 
   // ---------------------------------------------------------------------------
   // Vector artwork traced from the supplied logo (source space: 312 x 64 px).
@@ -62,16 +59,28 @@
     return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
   };
 
-  const toWorld = (x: number, y: number) =>
-    new THREE.Vector2((x - SRC_CX) * PX, -(y - SRC_CY) * PX);
+  let loadGeneration = 0;
 
-  const initLogoReveal3D = () => {
+  const initLogoReveal3D = async () => {
     const stage = document.getElementById('brand-3d-stage');
     const canvas = document.getElementById('brand-3d-canvas') as HTMLCanvasElement | null;
     const section = document.getElementById('brand');
     if (!stage || !canvas || !section) return;
 
     activeRuntime?.dispose();
+    const gen = ++loadGeneration;
+
+    // Dynamic code-splitting: Three.js (604 KB / 161 KB gzip) only downloads when scrolling near #brand
+    const [THREE, { SVGLoader }, { RoomEnvironment }, { toCreasedNormals }] = await Promise.all([
+      import('three'),
+      import('three/examples/jsm/loaders/SVGLoader.js'),
+      import('three/examples/jsm/environments/RoomEnvironment.js'),
+      import('three/examples/jsm/utils/BufferGeometryUtils.js'),
+    ]);
+    if (gen !== loadGeneration || !document.body.contains(canvas)) return;
+
+    const toWorld = (x: number, y: number) =>
+      new THREE.Vector2((x - SRC_CX) * PX, -(y - SRC_CY) * PX);
 
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
@@ -94,7 +103,7 @@
     // -------------------------------------------------------------------------
     // TECHNIQUE 7: Clamp DPR to 1.5 for Maximum Fragment Shader Efficiency
     // -------------------------------------------------------------------------
-    let renderer: THREE.WebGLRenderer;
+    let renderer: THREE_TYPE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
         canvas,
@@ -166,7 +175,7 @@
     const disposables: { dispose: () => void }[] = [iconFace, iconSide, textFace, textSide];
 
     // Optimized Geometry Generation (curveSegments: 10, bevelSegments: 3)
-    const makeGeometry = (shape: THREE.Shape, depth: number, bevel: number) => {
+    const makeGeometry = (shape: THREE_TYPE.Shape, depth: number, bevel: number) => {
       const geo = new THREE.ExtrudeGeometry(shape, {
         depth,
         steps: 1,
@@ -184,8 +193,8 @@
     };
 
     type Part = {
-      mesh: THREE.Mesh;
-      home: THREE.Vector3;
+      mesh: THREE_TYPE.Mesh;
+      home: THREE_TYPE.Vector3;
       delay: number;
       kind: 'icon-left' | 'icon-right' | 'letter';
       index: number;
@@ -195,10 +204,10 @@
     scene.add(logoSet);
 
     const addPart = (
-      shape: THREE.Shape,
+      shape: THREE_TYPE.Shape,
       depth: number,
       bevel: number,
-      mats: THREE.Material[],
+      mats: THREE_TYPE.Material[],
       kind: Part['kind'],
       index: number,
       delay: number,
@@ -226,12 +235,12 @@
     const svgData = loader.parse(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3120 640"><path d="${TEXT_PATH}" fill="#000" fill-rule="evenodd"/></svg>`,
     );
-    const letterShapes: THREE.Shape[] = [];
+    const letterShapes: THREE_TYPE.Shape[] = [];
     svgData.paths.forEach((p) => {
       const shapes = typeof p.toShapes === 'function' ? p.toShapes(false) : SVGLoader.createShapes(p);
       shapes.forEach((s) => {
         const { shape: outline, holes } = s.extractPoints(16);
-        const conv = (v: THREE.Vector2) => toWorld(v.x * TEXT_PATH_SCALE, v.y * TEXT_PATH_SCALE);
+        const conv = (v: THREE_TYPE.Vector2) => toWorld(v.x * TEXT_PATH_SCALE, v.y * TEXT_PATH_SCALE);
         const out = new THREE.Shape(outline.map(conv));
         holes.forEach((h) => out.holes.push(new THREE.Path(h.map(conv))));
         letterShapes.push(out);
@@ -454,7 +463,7 @@
     };
 
     const animate = () => {
-      if (!inView || disposed) {
+      if (!inView || disposed || document.hidden) {
         rafId = 0;
         return;
       }
@@ -474,11 +483,22 @@
     // -------------------------------------------------------------------------
     // TECHNIQUE 2: Conditional Frameloop Freezing (0% GPU when scrolled away)
     // -------------------------------------------------------------------------
+    const onVisibilityChange = () => {
+      if (document.hidden && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else if (!document.hidden && inView && !rafId && !reduceMotion && !disposed) {
+        lastT = clock.getElapsedTime();
+        animate();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           inView = entry.isIntersecting;
-          if (inView && !rafId && !reduceMotion) {
+          if (inView && !document.hidden && !rafId && !reduceMotion) {
             lastT = clock.getElapsedTime();
             animate();
           } else if (!inView && rafId) {
@@ -500,6 +520,7 @@
         if (rafId) cancelAnimationFrame(rafId);
         if (resizeTimer) clearTimeout(resizeTimer);
         resizeObserver?.disconnect();
+        document.removeEventListener('visibilitychange', onVisibilityChange);
         observer.disconnect();
         stage.removeEventListener('pointerdown', onPointerDown);
         stage.removeEventListener('pointermove', onPointerMove);
