@@ -26,7 +26,7 @@ export const studioBranches: StudioBranch[] = [
     addressLine1: "2nd Floor, Roji's Arch, Manorama Junction,",
     addressLine2: "Eerayil Kadavu, Kottayam, Kerala 686001",
     hours: "Open Daily: 10:00 AM – 8:00 PM",
-    phone: "+91 94951 86001",
+    phone: "+91 87141 31748",
     directionsUrl:
       "https://www.google.com/maps/search/?api=1&query=Zeus+Tattoo+Studio+Kottayam",
     mapEmbedUrl:
@@ -41,7 +41,7 @@ export const studioBranches: StudioBranch[] = [
     addressLine1: "Opposite SFS, Kakkanad,",
     addressLine2: "Ernakulam, Kochi, Kerala",
     hours: "Open Daily: 10:00 AM – 8:00 PM",
-    phone: "+91 94951 86001",
+    phone: "+91 70340 71748",
     directionsUrl: "https://maps.app.goo.gl/uYpThd8dAbcgDZSZ9?g_st=awb",
     mapEmbedUrl:
       "https://maps.google.com/maps?q=Opposite%20SFS%2C%20Kakkanad%2C%20Ernakulam%2C%20Kerala&t=&z=16&ie=UTF8&iwloc=&output=embed",
@@ -260,7 +260,7 @@ export default function Booking() {
       `Concept & Placement: ${formData.description}`,
     ].join("\n");
 
-    const url = `https://wa.me/919495186001?text=${encodeURIComponent(message)}`;
+    const url = `https://wa.me/918714131748?text=${encodeURIComponent(message)}`;
     setWhatsappUrl(url);
 
     // Open WhatsApp immediately within user gesture so mobile/desktop browsers allow it
