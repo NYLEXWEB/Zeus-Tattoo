@@ -12,6 +12,7 @@ export interface StudioBranch {
   addressLine2: string;
   hours: string;
   phone: string;
+  comingSoon?: boolean;
   directionsUrl: string;
   mapEmbedUrl: string;
 }
@@ -36,12 +37,13 @@ export const studioBranches: StudioBranch[] = [
     id: "kakkanad",
     name: "Zeus Tattoo Studio",
     locationName: "Kakkanad Studio, Ernakulam",
-    tag: "New Branch",
-    badge: "New Location",
+    tag: "Coming Soon",
+    badge: "Coming Soon",
     addressLine1: "Opposite SFS, Kakkanad,",
     addressLine2: "Ernakulam, Kochi, Kerala",
-    hours: "Open Daily: 10:00 AM – 8:00 PM",
-    phone: "+91 70340 71748",
+    hours: "Opening Soon",
+    phone: "",
+    comingSoon: true,
     directionsUrl: "https://maps.app.goo.gl/uYpThd8dAbcgDZSZ9?g_st=awb",
     mapEmbedUrl:
       "https://maps.google.com/maps?q=Opposite%20SFS%2C%20Kakkanad%2C%20Ernakulam%2C%20Kerala&t=&z=16&ie=UTF8&iwloc=&output=embed",
@@ -72,7 +74,7 @@ const ARTIST_OPTIONS: SelectOption[] = [
 
 const BRANCH_OPTIONS: SelectOption[] = [
   { value: "kottayam", label: "Zeus Tattoo Kottayam", sublabel: "Flagship Sanctuary • Manorama Junction" },
-  { value: "kakkanad", label: "Zeus Tattoo Kakkanad", sublabel: "Ernakulam • Opposite SFS (New Branch)" },
+  { value: "kakkanad", label: "Zeus Tattoo Kakkanad", sublabel: "Ernakulam • Opposite SFS (Coming Soon)" },
 ];
 
 interface LuxurySelectProps {
@@ -546,6 +548,9 @@ export default function Booking() {
                     <span className="atelier-nav-city">
                       {branch.id === "kottayam" ? "KOTTAYAM" : "KAKKANAD"}
                     </span>
+                    {branch.comingSoon && (
+                      <span className="atelier-nav-soon">SOON</span>
+                    )}
                   </button>
                 );
               })}
@@ -560,16 +565,26 @@ export default function Booking() {
                 <div
                   key={branch.id}
                   onClick={() => setActiveBranchIndex(idx)}
-                  className={`atelier-card ${isSelected ? "is-active-branch" : ""}`}
+                  className={`atelier-card ${isSelected ? "is-active-branch" : ""} ${branch.comingSoon ? "is-coming-soon" : ""}`}
                 >
                   <div className="atelier-card-header">
                     <span className="atelier-card-num">0{idx + 1}</span>
-                    <span className="atelier-card-region">
-                      {branch.id === "kottayam" ? "CENTRAL KERALA" : "KOCHI METRO"}
-                    </span>
+                    {branch.comingSoon ? (
+                      <span className="atelier-coming-stamp">COMING SOON</span>
+                    ) : (
+                      <span className="atelier-card-region">CENTRAL KERALA</span>
+                    )}
                   </div>
 
-                  <h4 className="atelier-card-title">{branch.locationName}</h4>
+                  <div className="atelier-card-title-wrap">
+                    <h4 className="atelier-card-title">{branch.locationName}</h4>
+                    {branch.comingSoon && (
+                      <p className="atelier-coming-banner">
+                        <span className="atelier-coming-rule" aria-hidden="true" />
+                        <span>OPENING SOON • KOCHI METRO</span>
+                      </p>
+                    )}
+                  </div>
 
                   <div className="atelier-card-specs">
                     <div className="atelier-spec-row">
@@ -581,19 +596,30 @@ export default function Booking() {
                       </p>
                     </div>
 
-                    <div className="atelier-spec-row">
-                      <span className="atelier-spec-title">HOURS</span>
-                      <p className="atelier-spec-text">{branch.hours}</p>
-                    </div>
+                    {branch.comingSoon ? (
+                      <div className="atelier-spec-row">
+                        <span className="atelier-spec-title">STATUS</span>
+                        <p className="atelier-spec-text atelier-spec-coming">
+                          Coming Soon — Stay tuned for launch updates &amp; direct booking line.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="atelier-spec-row">
+                          <span className="atelier-spec-title">HOURS</span>
+                          <p className="atelier-spec-text">{branch.hours}</p>
+                        </div>
 
-                    <div className="atelier-spec-row">
-                      <span className="atelier-spec-title">DIRECT LINE</span>
-                      <p className="atelier-spec-text">
-                        <a href={`tel:${branch.phone.replace(/\s+/g, "")}`} className="atelier-tel-link">
-                          {branch.phone}
-                        </a>
-                      </p>
-                    </div>
+                        <div className="atelier-spec-row">
+                          <span className="atelier-spec-title">DIRECT LINE</span>
+                          <p className="atelier-spec-text">
+                            <a href={`tel:${branch.phone.replace(/\s+/g, "")}`} className="atelier-tel-link">
+                              {branch.phone}
+                            </a>
+                          </p>
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   <div className="atelier-card-footer">
@@ -604,7 +630,7 @@ export default function Booking() {
                       onClick={(e) => e.stopPropagation()}
                       className="atelier-directions-btn"
                     >
-                      <span>GET DIRECTIONS</span>
+                      <span>{branch.comingSoon ? "PREVIEW LOCATION" : "GET DIRECTIONS"}</span>
                       <span className="atelier-arrow">→</span>
                     </a>
                   </div>
@@ -617,7 +643,7 @@ export default function Booking() {
           <div className="atelier-map-frame">
             <div className="atelier-map-meta-bar">
               <span className="atelier-map-current-label">
-                STUDIO LOCATION // {currentBranch.locationName.toUpperCase()}
+                STUDIO LOCATION // {currentBranch.locationName.toUpperCase()}{currentBranch.comingSoon ? " — COMING SOON" : ""}
               </span>
               <a
                 href={currentBranch.directionsUrl}
@@ -1166,6 +1192,70 @@ export default function Booking() {
           letter-spacing: 0.18em;
           color: rgba(255, 255, 255, 0.68);
           text-transform: uppercase;
+        }
+
+        .atelier-nav-soon {
+          font-size: 0.56rem;
+          font-weight: 800;
+          letter-spacing: 0.14em;
+          color: #ffa852;
+          border: 1px solid rgba(255, 168, 82, 0.45);
+          background: rgba(255, 168, 82, 0.08);
+          padding: 0.14rem 0.4rem;
+          line-height: 1.1;
+          border-radius: 2px;
+        }
+
+        .atelier-coming-stamp {
+          font-family: var(--font-headings);
+          font-size: 0.68rem;
+          font-weight: 800;
+          letter-spacing: 0.2em;
+          text-transform: uppercase;
+          color: #ffa852;
+          border: 1px solid rgba(255, 168, 82, 0.55);
+          background: rgba(255, 168, 82, 0.1);
+          padding: 0.35rem 0.85rem;
+          border-radius: 2px;
+          line-height: 1;
+        }
+
+        .atelier-card.is-coming-soon {
+          border-top: 2px solid rgba(255, 168, 82, 0.45);
+        }
+
+        .atelier-card.is-coming-soon .atelier-card-title {
+          margin-bottom: 0.65rem;
+        }
+
+        .atelier-card-title-wrap {
+          margin-bottom: 0;
+        }
+
+        .atelier-coming-banner {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.65rem;
+          font-family: var(--font-headings);
+          font-size: 0.72rem;
+          font-weight: 700;
+          letter-spacing: 0.2em;
+          text-transform: uppercase;
+          color: #ffa852;
+          margin: 0 0 1.6rem;
+        }
+
+        .atelier-coming-rule {
+          display: inline-block;
+          width: 22px;
+          height: 1px;
+          background: #ffa852;
+          flex-shrink: 0;
+        }
+
+        .atelier-spec-coming {
+          color: #ffa852 !important;
+          font-weight: 500;
         }
 
         .atelier-card-title {
